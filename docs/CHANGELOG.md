@@ -8,6 +8,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ### Fixed
 
+- Login gagal kini menampilkan "Incorrect email or password", bukan "Unauthorized".
+- Respons error tanpa `message` (404 kosong, 403, 5xx, jaringan putus) kini punya pesan
+  yang jelas; "Validation failed" diganti pesan field pertama.
+- Kegagalan jaringan saat refresh tidak lagi mengeluarkan user; hanya token yang ditolak
+  (400/401) yang mengakhiri sesi.
+- Form alamat tidak berganti isi saat langsung pindah edit ke alamat lain
+  (`AddressList` kini me-mount ulang `AddressForm` per alamat).
 - **CSRF header ganda** (`src/services/api.ts`)
   Nilai cookie `XSRF-TOKEN` sebelumnya juga dikirim sebagai header `X-CSRF-Token`.
   Header itu dibaca lebih dulu oleh backend (mis. Laravel) sebagai token biasa,
@@ -29,6 +36,85 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ### Added
 
+- **Integrasi auth dengan backend .NET** (diuji end-to-end terhadap `http://localhost:5274`):
+  register, login, refresh, logout, logout-all, profil, alamat, dan hapus akun.
+  `.env` kini `VITE_USE_MOCK_API=false`; `.env.example` ditambahkan.
+- Proxy dev Vite `/api` → `API_PROXY_TARGET` (default `http://localhost:5274`), karena
+  backend tidak mengirim header CORS (preflight `OPTIONS` dijawab 405).
+- User dan role dibaca dari JWT (`src/features/auth/jwt.ts`, termasuk claim role
+  `ClaimTypes.Role` ASP.NET). `useAuth()` kini punya `user` dan `hasRole()`.
+- Guard `RequireRole`: `/admin/catalog` hanya untuk `SELLER`/`ADMIN` (sesuai
+  `user-rbac.md`); menu Catalog dan link "Admin" disembunyikan untuk customer.
+  Sidebar menampilkan nama, email, dan role.
+- Refresh token **proaktif** sebelum access token kedaluwarsa (termasuk sebelum logout,
+  agar sesi benar-benar dicabut di server), dan refresh **diserialkan antar-tab** dengan
+  Web Locks + baca ulang storage, supaya dua tab tidak memicu deteksi reuse yang mencabut
+  semua sesi.
+- Logout/refresh di satu tab langsung berlaku di tab lain (event `storage`).
+- Flag `VITE_USE_MOCK_CATALOG` (default `true`): catalog tetap memakai data dummy karena
+  `GET /products` asli punya bentuk berbeda dan belum ada spec-nya.
+- **Halaman katalog toko** (`/catalog`, publik, `src/pages/CatalogPage.tsx`): breadcrumb
+  "Home / Catalog", judul "The Collection", deskripsi, dan jumlah produk yang mengikuti
+  filter aktif. Pencarian (nama, kategori, brand, deskripsi, tag), filter kategori,
+  brand (hanya tampil bila ada lebih dari satu brand), rentang harga (preset + min/max),
+  ketersediaan (stok tersedia/habis), urutan Featured/Newest/Price/Name A–Z, chip filter
+  aktif, dan "Clear All". Setiap opsi filter menampilkan jumlah hasil. State tersimpan di
+  URL (bisa di-bookmark/dibagikan). Di layar kecil filter dibuka lewat dialog.
+- `StorefrontLayout` (header toko + footer), logika browse di `src/features/catalog/browse.ts`,
+  endpoint publik `GET /products` (placeholder) dan `getStorefrontProducts()` yang hanya
+  mengembalikan produk `active`.
+- Field produk baru: `brand`, `description`, `tags`, `imageUrl`, `featured`, `createdAt`.
+  Form admin kini punya Brand, Description, dan "Feature this product"; data mock lama
+  di localStorage dilengkapi otomatis (`upgradeProducts`).
+- Font serif `@fontsource-variable/fraunces` (token `font-serif`) untuk judul toko.
+- **Halaman Catalog admin** (`/admin/catalog`, `src/pages/CatalogPage.tsx`): ringkasan
+  (total produk, aktif, stok menipis, stok habis; kartu stok bisa diklik untuk
+  memfilter tabel), pencarian nama/SKU, filter kategori/status/inventori, tabel
+  produk dengan paginasi 10 baris, tambah/edit produk lewat dialog (validasi zod),
+  publish/archive, dan hapus dengan konfirmasi.
+- Fitur `src/features/catalog/` (types, schema, service, mockService, filter, format,
+  komponen). Endpoint `/admin/products` masih placeholder karena belum ada spec backend;
+  filter dan paginasi dilakukan di client.
+- `AdminLayout` (`src/components/layout/AdminLayout.tsx`): sidebar gelap dengan navigasi
+  Catalog/Account dan logout; di layar kecil menjadi top bar dengan menu.
+- Data dummy 22 produk di `mockDb` (`src/features/catalog/mockSeed.ts`). Data
+  localStorage lama otomatis dilengkapi koleksi `products`.
+- Komponen shadcn: `dialog`, `select`, `table`, `dropdown-menu`; varian badge `success`
+  dan `warning`.
+
+- **Halaman Login & Register** (`src/pages/LoginPage.tsx`, `src/pages/RegisterPage.tsx`)
+  sesuai `docs/specs/user-authentication.md`, dengan validasi zod. Setelah
+  register, user langsung login. Di mode mock, kredensial demo ditampilkan dan
+  terisi otomatis.
+- **Routing** dengan `react-router`: `/login`, `/register` (hanya untuk tamu) dan
+  `/` (dashboard, wajib login lewat `RequireAuth`).
+- **Sesi JWT** (`src/features/auth/AuthProvider.tsx`, `src/services/tokenStorage.ts`):
+  access + refresh token disimpan di localStorage; axios mengirim
+  `Authorization: Bearer`, dan saat 401 melakukan satu kali refresh
+  (`/auth/refresh`) yang dibagi untuk request paralel, karena backend mencabut
+  semua sesi jika refresh token lama dipakai ulang. Gagal refresh → kembali ke login.
+- **Tab Security di dashboard** (`SecurityCard`): ganti password
+  (`PUT /user/security/password`), logout semua sesi (`/auth/logout-all`), dan
+  hapus akun (`DELETE /user/current`) dengan konfirmasi.
+- Tombol Log out di header dashboard (`/auth/logout`).
+- Validasi profil sesuai spec (nama 2–200, username 3–15, email ≤150 karakter).
+- `src/lib/zodResolver.ts`: resolver zod kecil untuk react-hook-form, karena
+  `@hookform/resolvers@6` bentrok peer dependency dengan proyek ini.
+- `FormField` (label + input + pesan error) dan helper `errorMessage()`.
+- **Halaman dashboard** (`src/pages/DashboardPage.tsx`) dengan komponen shadcn/ui:
+  kartu statistik (jumlah alamat, status email, tanggal bergabung), tab
+  Profil/Alamat, skeleton saat loading, dan banner error dengan tombol Retry.
+- `ProfileCard` (`src/features/dashboard/components/ProfileCard.tsx`): tampilan
+  dan form edit profil.
+- `AddressList` (`src/features/dashboard/components/AddressList.tsx`): daftar,
+  tambah, edit, dan hapus alamat (dengan konfirmasi `AlertDialog`).
+- **Data dummy** (`src/services/mockDb.ts`, `src/features/*/mockService.ts`):
+  backend tiruan dengan bentuk sama seperti service asli (user demo
+  `budi.santoso@example.com` / `Password123!` dan dua alamat), disimpan di
+  localStorage key `mock-db` (hapus key tersebut untuk reset). Aktif secara
+  default; set `VITE_USE_MOCK_API=false` di `.env` untuk memakai API backend.
+- Komponen shadcn: `avatar`, `badge`, `separator`, `tabs`, `skeleton`,
+  `alert-dialog`.
 - `withXSRFToken: true` pada instance axios agar token XSRF tetap dikirim
   ketika `VITE_API_BASE_URL` berbeda origin dengan frontend.
 - Helper `unwrap<T>()` di `src/services/api.ts` untuk membuka envelope
@@ -41,6 +127,24 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ### Changed
 
+- Token mock kini berbentuk JWT dengan claim yang sama seperti backend; akun demo punya
+  role `CUSTOMER` + `ADMIN`. Sesi mock format lama otomatis diminta login ulang.
+- `tokenStorage` punya cache + `subscribe()`; `AuthProvider` memakai
+  `useSyncExternalStore`, sehingga `setUnauthorizedHandler` dihapus.
+- Mock catalog memeriksa role dari token (SELLER/ADMIN) alih-alih user mock, sehingga
+  tetap berjalan dengan login backend asli.
+- Tema warna: latar `#F7F8FA`, kartu putih, sidebar `#20242D`, teks `#20242D` /
+  `#737B89`, border `#E7E9EE`, serta token `--success` (hijau) dan `--warning` (amber).
+- `Card` memakai `ring-border` dan bayangan halus (`shadow-xs`).
+- Halaman `/` (Account) kini dirender di dalam `AdminLayout`.
+- Halaman admin catalog dipindah ke `/admin/catalog` (`AdminCatalogPage.tsx`) karena
+  `/catalog` kini dipakai katalog toko; sidebar admin mendapat link "View storefront".
+- Pencarian admin juga mencocokkan brand; tabel admin menampilkan brand di bawah kategori.
+
+- `LoginPayload` mengikuti spec: `{ tokens: { accessToken, refreshToken, ... }, username, email }`.
+- `authService`: `getCurrentUser` dihapus (pakai `dashboardService.getProfile`),
+  ditambah `logout(refreshToken)` dan `logoutAll()`; login mengirim `X-Device-Name`.
+- `App.tsx` kini merender `DashboardPage` menggantikan halaman template Vite.
 - Tipe `ApiResponse<T>` dipindah ke `src/services/api.ts`;
   `src/features/auth/types.ts` me-re-export dari sana.
 - `authService` dan `dashboardService` memakai `unwrap()` bersama, menggantikan
@@ -51,15 +155,12 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ### Removed
 
+- `withCredentials`, konfigurasi XSRF, dan header `X-CSRF-TOKEN` dari meta tag di
+  `src/services/api.ts`: backend hanya memakai bearer token.
+- Style template Vite di `src/index.css` (mis. `#root { width: 1126px; text-align: center }`,
+  ukuran `h1`/`h2`) yang menimpa utility Tailwind, serta `src/App.css`.
 - `getCsrfToken()` di `src/services/api.ts`, diganti `getMetaCsrfToken()` internal
   yang hanya membaca meta tag.
 - Dependency yang tidak dipakai: `clsx`, `tailwind-merge` (sudah digantikan `cn`),
   `autoprefixer` (tidak diperlukan di Tailwind v4), dan `tailwindcss-animate`
   (sudah digantikan `tw-animate-css`).
-
-### Known issues
-
-- `npm run build` masih gagal karena `src/pages/ProfilePage.tsx` meng-import
-  modul yang belum ada: `@/store`, `@/features/auth/authSlice`, dan
-  `@/features/dashboard/dashboardService` (path yang benar:
-  `@/features/dashboard/service`). File ini sengaja belum diubah.

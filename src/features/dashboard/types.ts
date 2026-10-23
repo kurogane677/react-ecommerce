@@ -5,6 +5,11 @@ export type DashboardProfile = UserProfile
 export type ProfileUpdatePayload = Pick<UserProfile, 'fullName' | 'username' | 'email'> &
   Partial<Pick<UserProfile, 'avatarUrl'>>
 
+export interface ChangePasswordPayload {
+  currentPassword: string
+  newPassword: string
+}
+
 export interface Address {
   id: string
   label: string | null

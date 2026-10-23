@@ -1,4 +1,5 @@
-import axios, { type AxiosError } from 'axios'
+import axios, { isAxiosError, type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import { isExpired, tokenStorage, type AuthTokens } from './tokenStorage'
 
 export interface ApiResponse<T> {
   success: boolean
@@ -7,12 +8,16 @@ export interface ApiResponse<T> {
   errors?: Record<string, string[]>
 }
 
+// false = call the backend; anything else = in-memory dummy data (see mockDb.ts)
+export const MOCK_API_ENABLED = import.meta.env.VITE_USE_MOCK_API !== 'false'
+
+// Sent on login/refresh so the backend can label the session
+export const DEVICE_NAME = 'browser'
+
+// The backend authenticates with bearer tokens only (docs/specs/user-authentication.md),
+// so no cookies or CSRF headers are sent. In dev, /api is proxied by Vite (see vite.config.ts).
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api',
-  withCredentials: true,
-  withXSRFToken: true,
-  xsrfCookieName: 'XSRF-TOKEN',
-  xsrfHeaderName: 'X-XSRF-TOKEN',
 })
 
 // Unwraps `{ success, data }` envelopes; passes through bare payloads unchanged
@@ -24,35 +29,96 @@ export function unwrap<T>(response: { data: ApiResponse<T> | T }): T {
   return body as T
 }
 
-// The XSRF-TOKEN cookie is sent by axios as X-XSRF-TOKEN. Only a plain token from
-// a <meta name="csrf-token"> tag belongs in X-CSRF-TOKEN; putting the cookie value
-// there would shadow X-XSRF-TOKEN and fail server-side validation.
-function getMetaCsrfToken(): string | null {
-  if (typeof document === 'undefined') return null
-  return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || null
+// Drops the stored session; AuthProvider sees the change and RequireAuth sends the user to login
+export function handleUnauthorized() {
+  tokenStorage.clear()
 }
 
-api.interceptors.request.use((config) => {
-  const csrfToken = getMetaCsrfToken()
-  if (csrfToken && !config.headers.has('X-CSRF-TOKEN')) {
-    config.headers.set('X-CSRF-TOKEN', csrfToken)
+// Endpoints that run without a session; everything else (incl. logout) needs a fresh access token
+const PUBLIC_AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh']
+const isPublicAuthCall = (url = '') => PUBLIC_AUTH_PATHS.some((path) => url.startsWith(path))
+
+// Refresh slightly early so a token doesn't expire between the check and the server
+const EXPIRY_SKEW_MS = 30_000
+
+async function requestNewTokens(refreshToken: string) {
+  const body = unwrap<{ tokens?: AuthTokens } & Partial<AuthTokens>>(
+    await api.post('/auth/refresh', { refreshToken }, { headers: { 'X-Device-Name': DEVICE_NAME } }),
+  )
+  return (body.tokens ?? body) as AuthTokens
+}
+
+// The backend treats reuse of an already rotated refresh token as theft and revokes every
+// session of the user. So refreshes are serialized across tabs (Web Locks), and a tab that
+// waited re-reads storage: if another tab already rotated the token, it uses that result.
+async function rotate(staleRefreshToken: string): Promise<string | null> {
+  const stored = tokenStorage.sync()
+  if (!stored) return null
+  if (stored.refreshToken !== staleRefreshToken && !isExpired(stored.accessTokenExpiresAt, EXPIRY_SKEW_MS)) {
+    return stored.accessToken
   }
+  if (isExpired(stored.refreshTokenExpiresAt)) {
+    handleUnauthorized()
+    return null
+  }
+  try {
+    const tokens = await requestNewTokens(stored.refreshToken)
+    tokenStorage.set(tokens)
+    return tokens.accessToken
+  } catch (error) {
+    // Only a rejected token ends the session; a network blip keeps it for the next attempt
+    if (isAxiosError(error) && (error.response?.status === 401 || error.response?.status === 400)) {
+      handleUnauthorized()
+      return null
+    }
+    throw error
+  }
+}
+
+let refreshing: Promise<string | null> | null = null
+
+function refreshAccessToken(staleRefreshToken: string): Promise<string | null> {
+  refreshing ??= (
+    typeof navigator !== 'undefined' && navigator.locks
+      ? navigator.locks.request('auth-refresh', () => rotate(staleRefreshToken))
+      : rotate(staleRefreshToken)
+  ).finally(() => {
+    refreshing = null
+  })
+  return refreshing
+}
+
+api.interceptors.request.use(async (config) => {
+  if (isPublicAuthCall(config.url) || config.headers.has('Authorization')) return config
+  let tokens = tokenStorage.get()
+  if (tokens && !MOCK_API_ENABLED && isExpired(tokens.accessTokenExpiresAt, EXPIRY_SKEW_MS)) {
+    await refreshAccessToken(tokens.refreshToken)
+    tokens = tokenStorage.get()
+  }
+  if (tokens) config.headers.set('Authorization', `Bearer ${tokens.accessToken}`)
   return config
 })
 
-export type UnauthorizedHandler = () => void
-let onUnauthorized: UnauthorizedHandler | null = null
+const retried = new WeakSet<InternalAxiosRequestConfig>()
 
-export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
-  onUnauthorized = handler
-}
-
+// Safety net for tokens revoked or expired server-side despite the proactive refresh above
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError) => {
-    if (error.response?.status === 401) {
-      onUnauthorized?.()
+  async (error: AxiosError) => {
+    const config = error.config
+    if (error.response?.status !== 401 || !config || isPublicAuthCall(config.url)) {
+      return Promise.reject(error)
     }
+    const tokens = tokenStorage.get()
+    if (tokens && !retried.has(config)) {
+      retried.add(config)
+      const accessToken = await refreshAccessToken(tokens.refreshToken)
+      if (accessToken) {
+        config.headers.set('Authorization', `Bearer ${accessToken}`)
+        return api.request(config)
+      }
+    }
+    handleUnauthorized()
     return Promise.reject(error)
   },
 )

@@ -1,24 +1,53 @@
 # Logs
-logs
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
-yarn-error.log*
 pnpm-debug.log*
-lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Local development
+.vite/
 *.local
 
-# Editor directories and files
+# TypeScript
+*.tsbuildinfo
+
+# Testing and coverage
+coverage/
+
+# IDEs and editors
 .vscode/*
 !.vscode/extensions.json
-.idea
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# Operating system files
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+Thumbs.db
+
+# Debugging
+*.stackdump
+
+# Optional: spec documentation
+docs/*
+
+# Optional: package manager caches
+.npm/
+
+# Optional: if using an AI agents
+.claude
+.codex

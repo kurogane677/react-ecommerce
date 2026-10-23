@@ -1,4 +1,6 @@
 export type { ApiResponse } from '@/services/api'
+export type { AuthTokens } from '@/services/tokenStorage'
+import type { AuthTokens } from '@/services/tokenStorage'
 
 export interface UserProfile {
   id: string
@@ -11,12 +13,7 @@ export interface UserProfile {
 }
 
 export interface LoginPayload {
-  token: string
-}
-
-export interface RegisterPayload {
-  token?: string
-  id?: string
-  username?: string
-  email?: string
+  tokens: AuthTokens
+  username: string
+  email: string
 }
