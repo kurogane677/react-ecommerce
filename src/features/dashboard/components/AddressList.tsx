@@ -9,7 +9,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -36,6 +35,14 @@ function formatAddress(address: Address) {
 
 export function AddressList({ addresses, busy, onCreate, onUpdate, onDelete }: Props) {
   const [form, setForm] = useState<FormState>(null)
+  const [deleting, setDeleting] = useState<Address | null>(null)
+
+  // Closes on failure too, so the page's error banner isn't hidden behind the dialog
+  async function confirmDelete() {
+    if (!deleting) return
+    await onDelete(deleting.id)
+    setDeleting(null)
+  }
 
   async function submit(payload: AddressPayload) {
     if (form === null) return
@@ -85,27 +92,27 @@ export function AddressList({ addresses, busy, onCreate, onUpdate, onDelete }: P
               <Button variant="ghost" size="icon-sm" aria-label="Edit address" onClick={() => setForm(address)}>
                 <PencilIcon />
               </Button>
-              <AlertDialog>
-                <AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Delete address" />}>
-                  <Trash2Icon />
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete this address?</AlertDialogTitle>
-                    <AlertDialogDescription>{formatAddress(address)}</AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction variant="destructive" disabled={busy} onClick={() => onDelete(address.id)}>
-                      Delete
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+              <Button variant="ghost" size="icon-sm" aria-label="Delete address" onClick={() => setDeleting(address)}>
+                <Trash2Icon />
+              </Button>
             </div>
           </div>
         ))}
       </CardContent>
+      <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this address?</AlertDialogTitle>
+            <AlertDialogDescription>{deleting && formatAddress(deleting)}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void confirmDelete()}>
+              {busy ? 'Deleting…' : 'Delete'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   )
 }

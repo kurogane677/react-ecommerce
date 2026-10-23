@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
+import { FormField } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { addressSchema } from '@/features/dashboard/schemas'
 import type { Address, AddressPayload } from '@/features/dashboard/types'
+import { zodResolver } from '@/lib/zodResolver'
 
 interface Props {
   address?: Address | null
@@ -26,32 +27,37 @@ function toFormValues(address: Address): AddressPayload {
   }
 }
 
+// Values come from defaultValues only: calling reset() after mount desyncs the Base UI inputs from
+// the form state, which made Save send empty fields. AddressList remounts this form per address.
 export function AddressForm({ address, busy, onSubmit, onCancel }: Props) {
-  const { register, handleSubmit, reset } = useForm<AddressPayload>({ defaultValues: emptyAddress })
-  useEffect(() => {
-    reset(address ? toFormValues(address) : emptyAddress)
-  }, [address, reset])
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<AddressPayload>({
+    resolver: zodResolver(addressSchema),
+    defaultValues: address ? toFormValues(address) : emptyAddress,
+  })
 
   return (
-    <form className="grid gap-3 rounded-md border p-4" onSubmit={handleSubmit((data) => onSubmit(data))}>
-      <label htmlFor="address-label" className="sr-only">Label</label>
-      <Input id="address-label" aria-label="Label" placeholder="Label" {...register('label')} />
-      <label htmlFor="address-line1" className="sr-only">Address line 1</label>
-      <Input id="address-line1" aria-label="Address line 1" placeholder="Address line 1" required {...register('line1')} />
-      <label htmlFor="address-line2" className="sr-only">Address line 2</label>
-      <Input id="address-line2" aria-label="Address line 2" placeholder="Address line 2" {...register('line2')} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label htmlFor="address-city" className="sr-only">City</label>
-        <Input id="address-city" aria-label="City" placeholder="City" required {...register('city')} />
-        <label htmlFor="address-state" className="sr-only">State</label>
-        <Input id="address-state" aria-label="State" placeholder="State" {...register('state')} />
-        <label htmlFor="address-postal-code" className="sr-only">Postal code</label>
-        <Input id="address-postal-code" aria-label="Postal code" placeholder="Postal code" {...register('postalCode')} />
-        <label htmlFor="address-country" className="sr-only">Country</label>
-        <Input id="address-country" aria-label="Country" placeholder="Country" required {...register('country')} />
+    <form className="grid gap-4 rounded-lg border p-4" noValidate onSubmit={handleSubmit((data) => onSubmit(data))}>
+      <p className="font-medium">{address ? 'Edit address' : 'New address'}</p>
+      <FormField id="address-label" label="Label" placeholder="Home, Office…" error={errors.label?.message} {...register('label')} />
+      <FormField id="address-line1" label="Address line 1" autoComplete="address-line1" error={errors.line1?.message} {...register('line1')} />
+      <FormField id="address-line2" label="Address line 2 (optional)" autoComplete="address-line2" error={errors.line2?.message} {...register('line2')} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id="address-city" label="City" autoComplete="address-level2" error={errors.city?.message} {...register('city')} />
+        <FormField id="address-state" label="State / Province" autoComplete="address-level1" error={errors.state?.message} {...register('state')} />
+        <FormField id="address-postal-code" label="Postal code" autoComplete="postal-code" error={errors.postalCode?.message} {...register('postalCode')} />
+        <FormField id="address-country" label="Country" autoComplete="country-name" error={errors.country?.message} {...register('country')} />
       </div>
-      <label className="flex items-center gap-2 text-sm"><input aria-label="Default address" type="checkbox" {...register('isDefault')} /> Default address</label>
-      <div className="flex gap-2"><Button disabled={busy} type="submit">Save</Button><Button type="button" variant="outline" onClick={onCancel}>Cancel</Button></div>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="size-4 accent-primary" {...register('isDefault')} /> Use as default address
+      </label>
+      <div className="flex gap-2">
+        <Button disabled={busy} type="submit">{busy ? 'Saving…' : 'Save address'}</Button>
+        <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+      </div>
     </form>
   )
 }

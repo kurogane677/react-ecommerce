@@ -8,6 +8,12 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ### Fixed
 
+- **Alamat tidak tersimpan ke backend** (`AddressForm.tsx`): form mengirim semua field
+  kosong (`POST /user/address` → 400 "Validation failed") walaupun sudah diisi, karena
+  `reset()` di `useEffect` setelah mount membuat input Base UI tidak sinkron dengan state
+  form. Nilai awal kini lewat `defaultValues` (form sudah di-remount per alamat).
+- Dialog hapus alamat kini selalu tertutup setelah konfirmasi, sehingga banner error tidak
+  tertutup dialog saat penghapusan gagal.
 - Login gagal kini menampilkan "Incorrect email or password", bukan "Unauthorized".
 - Respons error tanpa `message` (404 kosong, 403, 5xx, jaringan putus) kini punya pesan
   yang jelas; "Validation failed" diganti pesan field pertama.
@@ -36,6 +42,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ### Added
 
+- Functional specification manajemen alamat: `docs/functional/address-management.md`.
+- Validasi form alamat (`addressSchema`): `line1`, `city`, `country` wajib, semua teks
+  di-trim; pesan error per field, label terlihat, dan `autocomplete` alamat.
 - **Integrasi auth dengan backend .NET** (diuji end-to-end terhadap `http://localhost:5274`):
   register, login, refresh, logout, logout-all, profil, alamat, dan hapus akun.
   `.env` kini `VITE_USE_MOCK_API=false`; `.env.example` ditambahkan.

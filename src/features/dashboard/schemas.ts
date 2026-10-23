@@ -19,3 +19,18 @@ export const changePasswordSchema = z
   })
 
 export type ChangePasswordFormData = z.infer<typeof changePasswordSchema>
+
+const optionalText = z.string().trim()
+const requiredText = (label: string) => z.string().trim().min(1, `${label} is required`)
+
+// Required fields per docs/specs/user-addresses.md; the backend trims as well
+export const addressSchema = z.object({
+  label: optionalText,
+  line1: requiredText('Address line 1'),
+  line2: optionalText,
+  city: requiredText('City'),
+  state: optionalText,
+  postalCode: optionalText,
+  country: requiredText('Country'),
+  isDefault: z.boolean(),
+})

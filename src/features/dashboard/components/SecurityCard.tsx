@@ -1,16 +1,6 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -35,9 +25,9 @@ export function SecurityCard({ busy, onChangePassword, onLogoutAll, onDeleteAcco
     defaultValues: emptyForm,
   })
 
-  async function submit({ currentPassword, newPassword }: ChangePasswordFormData) {
+  async function submit({ currentPassword, newPassword, confirmPassword }: ChangePasswordFormData) {
     setPasswordChanged(false)
-    if (await onChangePassword({ currentPassword, newPassword })) {
+    if (await onChangePassword({ currentPassword, newPassword, confirmPassword })) {
       reset()
       setPasswordChanged(true)
     }
