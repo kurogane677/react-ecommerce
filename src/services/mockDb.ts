@@ -1,6 +1,7 @@
 import { seedProducts, upgradeProducts } from '@/features/catalog/mockSeed'
 import type { Product } from '@/features/catalog/types'
 import type { Address } from '@/features/dashboard/types'
+import type { Membership } from '@/features/membership/types'
 import { decodeAccessToken, encodeMockAccessToken, type Role } from '@/features/auth/jwt'
 import type { UserProfile } from '@/features/auth/types'
 import { handleUnauthorized } from './api'
@@ -20,6 +21,7 @@ interface MockData {
   users: MockUser[]
   addresses: (Address & { userId: string })[]
   products: Product[]
+  memberships: (Membership & { userId: string })[]
 }
 
 const KEY = 'mock-db'
@@ -73,6 +75,18 @@ function seed(): MockData {
       },
     ],
     products: seedProducts(),
+    memberships: [
+      {
+        id: 'membership-1',
+        userId: SEED_USER_ID,
+        tierName: 'GOLD',
+        rank: 2,
+        status: 'ACTIVE',
+        startedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        benefitsJson: '{"discountPercent":5}',
+      },
+    ],
   }
 }
 

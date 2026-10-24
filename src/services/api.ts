@@ -1,6 +1,14 @@
 import axios, { isAxiosError, type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { isExpired, tokenStorage, type AuthTokens } from './tokenStorage'
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    // The endpoint answers 401 for a business reason (e.g. a wrong current password), not an
+    // expired session, so the 401 handler must not refresh or end the session
+    expectedAuthError?: boolean
+  }
+}
+
 export interface ApiResponse<T> {
   success: boolean
   message?: string
@@ -106,7 +114,7 @@ api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const config = error.config
-    if (error.response?.status !== 401 || !config || isPublicAuthCall(config.url)) {
+    if (error.response?.status !== 401 || !config || config.expectedAuthError || isPublicAuthCall(config.url)) {
       return Promise.reject(error)
     }
     const tokens = tokenStorage.get()

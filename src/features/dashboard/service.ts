@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { api, MOCK_API_ENABLED, unwrap } from '@/services/api'
 import { mockDashboardService } from './mockService'
 import type { Address, AddressPayload, ChangePasswordPayload, DashboardProfile, ProfileUpdatePayload } from './types'
@@ -10,8 +11,14 @@ const apiDashboardService = {
   async updateProfile(profile: ProfileUpdatePayload): Promise<DashboardProfile> {
     return unwrap<DashboardProfile>(await api.put('/user/current', profile))
   },
-  async changePassword(payload: ChangePasswordPayload): Promise<void> {
-    await api.put('/user/security/password', payload)
+  // The access token was refreshed before sending, so a 401 here means a wrong current password
+  async changePassword({ currentPassword, newPassword }: ChangePasswordPayload): Promise<void> {
+    try {
+      await api.put('/user/current/security/password', { currentPassword, newPassword }, { expectedAuthError: true })
+    } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 401) throw new Error('Current password is incorrect', { cause: error })
+      throw error
+    }
   },
   // Soft delete on the backend; the account can no longer log in afterwards
   async deleteAccount(): Promise<void> {

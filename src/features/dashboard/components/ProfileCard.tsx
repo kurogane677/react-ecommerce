@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { PencilIcon } from 'lucide-react'
+import { CheckIcon, CopyIcon, PencilIcon } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { FormField } from '@/components/FormField'
-import { profileSchema } from '@/features/dashboard/schemas'
+import { profileSchema, type ProfileFormData } from '@/features/dashboard/schemas'
 import type { DashboardProfile, ProfileUpdatePayload } from '@/features/dashboard/types'
 import { zodResolver } from '@/lib/zodResolver'
 
@@ -21,15 +21,37 @@ function getInitials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('')
 }
 
+// Admins need the ID to assign roles (POST /user/roles/users/{id})
+function CopyableId({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(id)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Clipboard blocked; the ID stays selectable
+    }
+  }
+  return (
+    <dd className="flex min-w-0 items-center gap-1">
+      <span className="truncate font-mono text-sm select-all" title={id}>{id}</span>
+      <Button variant="ghost" size="icon-sm" aria-label={copied ? 'User ID copied' : 'Copy user ID'} onClick={() => void copy()}>
+        {copied ? <CheckIcon /> : <CopyIcon />}
+      </Button>
+    </dd>
+  )
+}
+
 export function ProfileCard({ profile, busy, onSave }: Props) {
   const [editing, setEditing] = useState(false)
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<ProfileUpdatePayload>({
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
-    values: { fullName: profile.fullName, username: profile.username, email: profile.email },
+    values: { fullName: profile.fullName, username: profile.username, email: profile.email, avatarUrl: profile.avatarUrl ?? '' },
   })
 
-  async function submit(data: ProfileUpdatePayload) {
-    if (await onSave(data)) setEditing(false)
+  async function submit({ avatarUrl, ...data }: ProfileFormData) {
+    if (await onSave({ ...data, avatarUrl: avatarUrl || null })) setEditing(false)
   }
 
   function cancel() {
@@ -67,6 +89,7 @@ export function ProfileCard({ profile, busy, onSave }: Props) {
             <FormField id="profile-full-name" label="Full name" autoComplete="name" error={errors.fullName?.message} {...register('fullName')} />
             <FormField id="profile-username" label="Username" autoComplete="username" error={errors.username?.message} {...register('username')} />
             <FormField id="profile-email" label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
+            <FormField id="profile-avatar" label="Avatar URL (optional)" type="url" inputMode="url" placeholder="https://" error={errors.avatarUrl?.message} {...register('avatarUrl')} />
             <div className="flex gap-2">
               <Button disabled={busy} type="submit">Save</Button>
               <Button type="button" variant="outline" onClick={cancel}>Cancel</Button>
@@ -86,6 +109,10 @@ export function ProfileCard({ profile, busy, onSave }: Props) {
             <div className="grid gap-1">
               <dt className="text-muted-foreground">Member since</dt>
               <dd>{new Date(profile.createdAt).toLocaleDateString(undefined, { dateStyle: 'long' })}</dd>
+            </div>
+            <div className="grid min-w-0 gap-1 sm:col-span-2">
+              <dt className="text-muted-foreground">User ID</dt>
+              <CopyableId id={profile.id} />
             </div>
           </dl>
         )}

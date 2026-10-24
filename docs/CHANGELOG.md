@@ -4,7 +4,32 @@ Semua perubahan penting pada proyek ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
-## [Unreleased] - 2026-10-23
+## [Unreleased] - 2026-10-24
+
+### Added
+
+- **Membership** (`docs/specs/user-membership.md`): tab baru "Membership" di dashboard berisi
+  plan aktif (status, tanggal mulai/berakhir, sisa hari, diskon), pilihan tier
+  Silver/Gold/Platinum dengan upgrade (downgrade diblokir selama plan aktif), dan suspend
+  dengan dialog konfirmasi. Kartu statistik "Membership" ditambahkan. Backend belum punya
+  endpoint daftar tier, jadi UUID tier hasil seed ditulis di `src/features/membership/types.ts`.
+- **Halaman Roles** (`/admin/roles`, khusus `ADMIN`, sesuai `user-rbac.md`): assign role
+  `CUSTOMER`/`SELLER`/`ADMIN` ke user lewat User ID, riwayat assign di sesi ini, dan tabel
+  hak akses per role. Menu "Roles" hanya tampil untuk admin.
+- Tab Profile kini menampilkan **User ID** (dengan tombol salin) agar user bisa memberikannya
+  ke admin, dan **Avatar URL** bisa diubah/dihapus (maks. 500 karakter).
+- Mock API mendukung membership dan assign role (akun demo punya membership Gold aktif).
+
+### Fixed
+
+- **Ganti password selalu 404**: endpoint yang benar adalah
+  `PUT /api/user/current/security/password`, bukan `/user/security/password` seperti di spec.
+- **Password lama salah membuat user ter-logout**: backend menjawab 401, yang sebelumnya
+  dianggap sesi habis (refresh lalu logout). Request ini kini ditandai `expectedAuthError`
+  dan menampilkan "Current password is incorrect".
+- Field `confirmPassword` tidak lagi ikut dikirim ke backend.
+
+## 2026-10-23
 
 ### Fixed
 

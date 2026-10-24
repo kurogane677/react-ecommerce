@@ -3,6 +3,7 @@ import { AdminLayout } from '@/components/layout/AdminLayout'
 import { StorefrontLayout } from '@/components/layout/StorefrontLayout'
 import { GuestOnly, RequireAuth, RequireRole } from '@/features/auth/components/RouteGuards'
 import AdminCatalogPage from '@/pages/AdminCatalogPage'
+import AdminRolesPage from '@/pages/AdminRolesPage'
 import CatalogPage from '@/pages/CatalogPage'
 import DashboardPage from '@/pages/DashboardPage'
 import LoginPage from '@/pages/LoginPage'
@@ -20,6 +21,9 @@ function App() {
           <Route path="/" element={<DashboardPage />} />
           <Route element={<RequireRole roles={['SELLER', 'ADMIN']} />}>
             <Route path="/admin/catalog" element={<AdminCatalogPage />} />
+          </Route>
+          <Route element={<RequireRole roles={['ADMIN']} />}>
+            <Route path="/admin/roles" element={<AdminRolesPage />} />
           </Route>
         </Route>
       </Route>

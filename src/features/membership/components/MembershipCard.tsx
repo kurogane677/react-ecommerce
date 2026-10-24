@@ -1,0 +1,220 @@
+import { useState } from 'react'
+import { BadgePercentIcon, CircleCheckIcon, CirclePauseIcon, ClockIcon, CrownIcon, type LucideIcon } from 'lucide-react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { canActivate, discountPercent, MEMBERSHIP_TIERS, type Membership, type MembershipStatus, type MembershipTier } from '@/features/membership/types'
+import { cn } from 'cn'
+
+interface Props {
+  membership: Membership | null
+  busy?: boolean
+  onActivate: (tierId: string) => Promise<boolean>
+  onSuspend: () => Promise<boolean>
+}
+
+// Icon + text so the status never relies on color alone
+const statusDisplay: Record<MembershipStatus, { label: string; variant: 'success' | 'warning' | 'secondary'; icon: LucideIcon }> = {
+  ACTIVE: { label: 'Active', variant: 'success', icon: CircleCheckIcon },
+  SUSPENDED: { label: 'Suspended', variant: 'warning', icon: CirclePauseIcon },
+  EXPIRED: { label: 'Expired', variant: 'secondary', icon: ClockIcon },
+}
+
+const titleCase = (name: string) => name.charAt(0) + name.slice(1).toLowerCase()
+const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
+const formatPrice = (price: number) =>
+  price === 0 ? 'Free' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(price)
+
+function daysLeft(expiresAt: string | null) {
+  if (!expiresAt) return null
+  return Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 86_400_000))
+}
+
+export function MembershipStatusBadge({ status }: { status: MembershipStatus }) {
+  const { label, variant, icon: Icon } = statusDisplay[status]
+  return (
+    <Badge variant={variant}>
+      <Icon data-icon="inline-start" aria-hidden /> {label}
+    </Badge>
+  )
+}
+
+function CurrentMembership({ membership, busy, onSuspend }: Pick<Props, 'busy' | 'onSuspend'> & { membership: Membership }) {
+  const [confirming, setConfirming] = useState(false)
+  // Closes even on failure so the dialog doesn't cover the page's error banner
+  async function suspend() {
+    await onSuspend()
+    setConfirming(false)
+  }
+  const remaining = membership.status === 'ACTIVE' ? daysLeft(membership.expiresAt) : null
+  const discount = discountPercent(membership.benefitsJson)
+  return (
+    <Card>
+      <CardHeader>
+        <CardDescription>Current plan</CardDescription>
+        <CardTitle className="flex flex-wrap items-center gap-2 text-xl">
+          <CrownIcon className="size-5 text-warning" aria-hidden /> {titleCase(membership.tierName)}
+          <MembershipStatusBadge status={membership.status} />
+        </CardTitle>
+        {membership.status === 'ACTIVE' && (
+          <CardAction>
+            <AlertDialog open={confirming} onOpenChange={setConfirming}>
+              <AlertDialogTrigger render={<Button variant="outline" size="sm" disabled={busy} />}>Suspend</AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Suspend your {titleCase(membership.tierName)} membership?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Your benefits stop right away. To get them back you need to activate a plan again, which starts a new
+                    one-month period.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Keep membership</AlertDialogCancel>
+                  <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void suspend()}>
+                    {busy ? 'Suspending…' : 'Suspend membership'}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent>
+        <dl className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-1">
+            <dt className="text-muted-foreground">Started</dt>
+            <dd>{formatDate(membership.startedAt)}</dd>
+          </div>
+          <div className="grid gap-1">
+            <dt className="text-muted-foreground">{{ ACTIVE: 'Ends', EXPIRED: 'Ended', SUSPENDED: 'Period end' }[membership.status]}</dt>
+            <dd>
+              {membership.expiresAt ? formatDate(membership.expiresAt) : '—'}
+              {remaining !== null && <span className="text-muted-foreground"> · {remaining} {remaining === 1 ? 'day' : 'days'} left</span>}
+            </dd>
+          </div>
+          <div className="grid gap-1">
+            <dt className="text-muted-foreground">Benefit</dt>
+            <dd className="flex items-center gap-1.5">
+              <BadgePercentIcon className="size-4 text-muted-foreground" aria-hidden />
+              {discount > 0 ? `${discount}% off orders` : 'No discount'}
+              {membership.status !== 'ACTIVE' && <span className="text-muted-foreground">(inactive)</span>}
+            </dd>
+          </div>
+        </dl>
+      </CardContent>
+    </Card>
+  )
+}
+
+function tierAction(membership: Membership | null, tier: MembershipTier) {
+  if (membership?.status === 'ACTIVE' && membership.rank === tier.rank) return 'Current plan'
+  if (!canActivate(membership, tier)) return 'Included in your plan'
+  return membership?.status === 'ACTIVE' ? 'Upgrade' : 'Activate'
+}
+
+export function MembershipCard({ membership, busy, onActivate, onSuspend }: Props) {
+  // The tier is kept after closing so the dialog text doesn't blank out during its exit animation
+  const [pending, setPending] = useState<MembershipTier | null>(null)
+  const [confirming, setConfirming] = useState(false)
+
+  function choose(tier: MembershipTier) {
+    setPending(tier)
+    setConfirming(true)
+  }
+
+  // Closes even on failure so the dialog doesn't cover the page's error banner
+  async function confirm() {
+    if (!pending) return
+    await onActivate(pending.id)
+    setConfirming(false)
+  }
+
+  return (
+    <div className="grid gap-4">
+      {membership ? (
+        <CurrentMembership membership={membership} busy={busy} onSuspend={onSuspend} />
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>No membership yet</CardTitle>
+            <CardDescription>Pick a plan below to unlock member discounts on your orders.</CardDescription>
+          </CardHeader>
+        </Card>
+      )}
+
+      <section aria-labelledby="membership-plans" className="grid gap-3">
+        <h2 id="membership-plans" className="font-medium">Plans</h2>
+        <ul className="grid gap-4 sm:grid-cols-3">
+          {MEMBERSHIP_TIERS.map((tier) => {
+            const isCurrent = membership?.status === 'ACTIVE' && membership.rank === tier.rank
+            const action = tierAction(membership, tier)
+            const discount = discountPercent(tier.benefitsJson)
+            return (
+              <li key={tier.id}>
+                <Card className={cn('h-full', isCurrent && 'ring-2 ring-foreground')}>
+                  <CardHeader>
+                    <CardDescription>{tier.description}</CardDescription>
+                    <CardTitle className="text-lg">{titleCase(tier.name)}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid flex-1 content-between gap-4">
+                    <div className="grid gap-1">
+                      <p className="text-2xl font-semibold tracking-tight tabular-nums">
+                        {formatPrice(tier.monthlyPrice)}
+                        {tier.monthlyPrice > 0 && <span className="text-sm font-normal text-muted-foreground"> / month</span>}
+                      </p>
+                      <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                        <BadgePercentIcon className="size-4" aria-hidden />
+                        {discount > 0 ? `${discount}% off every order` : 'Member perks, no discount'}
+                      </p>
+                    </div>
+                    <Button
+                      variant={action === 'Upgrade' || action === 'Activate' ? 'default' : 'outline'}
+                      disabled={busy || !canActivate(membership, tier)}
+                      onClick={() => choose(tier)}
+                    >
+                      {action}
+                    </Button>
+                  </CardContent>
+                </Card>
+              </li>
+            )
+          })}
+        </ul>
+        <p className="text-sm text-muted-foreground">
+          Plans run for one month from activation. Upgrading ends your current plan immediately; downgrades aren't possible
+          while a plan is active.
+        </p>
+      </section>
+
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Activate {pending && titleCase(pending.name)}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {membership?.status === 'ACTIVE'
+                ? `Your ${titleCase(membership.tierName)} plan ends now and the new plan runs for one month.`
+                : 'The plan starts now and runs for one month.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => void confirm()}>
+              {busy ? 'Activating…' : 'Activate plan'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}

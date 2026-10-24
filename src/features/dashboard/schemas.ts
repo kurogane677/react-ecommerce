@@ -5,7 +5,15 @@ export const profileSchema = z.object({
   fullName: fullNameField,
   username: usernameField,
   email: emailField,
+  // Empty clears the avatar; limits per docs/specs/user-profile.md
+  avatarUrl: z
+    .string()
+    .trim()
+    .max(500, 'Avatar URL must be at most 500 characters')
+    .refine((value) => value === '' || (/^https?:\/\//.test(value) && URL.canParse(value)), 'Enter a full URL starting with https://'),
 })
+
+export type ProfileFormData = z.infer<typeof profileSchema>
 
 export const changePasswordSchema = z
   .object({

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarIcon, LogOutIcon, MailCheckIcon, MapPinIcon, type LucideIcon } from 'lucide-react'
+import { CalendarIcon, CrownIcon, LogOutIcon, MailCheckIcon, MapPinIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -10,6 +10,9 @@ import { ProfileCard } from '@/features/dashboard/components/ProfileCard'
 import { SecurityCard } from '@/features/dashboard/components/SecurityCard'
 import { dashboardService } from '@/features/dashboard/service'
 import type { Address, AddressPayload, ChangePasswordPayload, DashboardProfile, ProfileUpdatePayload } from '@/features/dashboard/types'
+import { MembershipCard } from '@/features/membership/components/MembershipCard'
+import { membershipService } from '@/features/membership/service'
+import type { Membership } from '@/features/membership/types'
 import { errorMessage } from '@/lib/errorMessage'
 
 function StatCard({ title, value, icon: Icon }: { title: string; value: string; icon: LucideIcon }) {
@@ -28,8 +31,8 @@ function StatCard({ title, value, icon: Icon }: { title: string; value: string; 
 function DashboardSkeleton() {
   return (
     <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
       </div>
       <Skeleton className="h-8 w-48" />
       <Skeleton className="h-64 rounded-xl" />
@@ -41,6 +44,7 @@ export default function DashboardPage() {
   const { logout, logoutAll, endSession } = useAuth()
   const [profile, setProfile] = useState<DashboardProfile | null>(null)
   const [addresses, setAddresses] = useState<Address[]>([])
+  const [membership, setMembership] = useState<Membership | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -49,11 +53,12 @@ export default function DashboardPage() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([dashboardService.getProfile(), dashboardService.getAddresses()])
-      .then(([nextProfile, nextAddresses]) => {
+    Promise.all([dashboardService.getProfile(), dashboardService.getAddresses(), membershipService.getMembership()])
+      .then(([nextProfile, nextAddresses, nextMembership]) => {
         if (cancelled) return
         setProfile(nextProfile)
         setAddresses(nextAddresses)
+        setMembership(nextMembership)
       })
       .catch((err) => !cancelled && setError(errorMessage(err)))
       .finally(() => !cancelled && setLoading(false))
@@ -102,6 +107,16 @@ export default function DashboardPage() {
   const changePassword = (payload: ChangePasswordPayload) =>
     mutate(() => dashboardService.changePassword(payload))
 
+  const activateMembership = (tierId: string) =>
+    mutate(async () => setMembership(await membershipService.activate(tierId)))
+
+  // Refetched because suspend answers 204 without the updated membership
+  const suspendMembership = () =>
+    mutate(async () => {
+      await membershipService.suspend()
+      setMembership(await membershipService.getMembership())
+    })
+
   // Both end the session; RequireAuth then redirects to /login
   const logoutEverywhere = () => mutate(logoutAll)
 
@@ -124,7 +139,7 @@ export default function DashboardPage() {
           <h1 className="font-heading text-2xl font-semibold tracking-tight">
             {profile ? `Welcome back, ${profile.fullName.split(' ')[0]}` : 'Dashboard'}
           </h1>
-          <p className="text-muted-foreground">Manage your profile, addresses and account security.</p>
+          <p className="text-muted-foreground">Manage your profile, addresses, membership and account security.</p>
         </div>
         <Button variant="outline" onClick={() => void logout()}>
           <LogOutIcon data-icon="inline-start" /> Log out
@@ -144,8 +159,13 @@ export default function DashboardPage() {
         <DashboardSkeleton />
       ) : profile && (
         <>
-          <section className="grid gap-4 sm:grid-cols-3">
+          <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <StatCard title="Saved addresses" value={String(addresses.length)} icon={MapPinIcon} />
+            <StatCard
+              title="Membership"
+              value={membership?.status === 'ACTIVE' ? membership.tierName.charAt(0) + membership.tierName.slice(1).toLowerCase() : 'None active'}
+              icon={CrownIcon}
+            />
             <StatCard title="Email status" value={profile.emailVerified ? 'Verified' : 'Unverified'} icon={MailCheckIcon} />
             <StatCard
               title="Member since"
@@ -158,6 +178,7 @@ export default function DashboardPage() {
             <TabsList>
               <TabsTrigger value="profile">Profile</TabsTrigger>
               <TabsTrigger value="addresses">Addresses</TabsTrigger>
+              <TabsTrigger value="membership">Membership</TabsTrigger>
               <TabsTrigger value="security">Security</TabsTrigger>
             </TabsList>
             <TabsContent value="profile">
@@ -170,6 +191,14 @@ export default function DashboardPage() {
                 onCreate={createAddress}
                 onUpdate={updateAddress}
                 onDelete={deleteAddress}
+              />
+            </TabsContent>
+            <TabsContent value="membership">
+              <MembershipCard
+                membership={membership}
+                busy={busy}
+                onActivate={activateMembership}
+                onSuspend={suspendMembership}
               />
             </TabsContent>
             <TabsContent value="security">

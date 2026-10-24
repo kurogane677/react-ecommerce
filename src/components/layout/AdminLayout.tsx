@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
-import { LogOutIcon, MenuIcon, PackageIcon, StoreIcon, UserRoundIcon, XIcon, type LucideIcon } from 'lucide-react'
+import { LogOutIcon, MenuIcon, PackageIcon, ShieldCheckIcon, StoreIcon, UserRoundIcon, XIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/AuthContext'
 import type { Role } from '@/features/auth/jwt'
@@ -8,6 +8,7 @@ import { cn } from 'cn'
 
 const navItems: { to: string; label: string; icon: LucideIcon; roles?: Role[] }[] = [
   { to: '/admin/catalog', label: 'Catalog', icon: PackageIcon, roles: ['SELLER', 'ADMIN'] },
+  { to: '/admin/roles', label: 'Roles', icon: ShieldCheckIcon, roles: ['ADMIN'] },
   { to: '/', label: 'Account', icon: UserRoundIcon },
   { to: '/catalog', label: 'View storefront', icon: StoreIcon },
 ]
