@@ -4,7 +4,38 @@ Semua perubahan penting pada proyek ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
-## [Unreleased] - 2026-10-24
+## [Unreleased] - 2026-10-25
+
+### Added
+
+- **Pembayaran membership**: klik Activate → dialog konfirmasi "No" / "Yes, continue to payment"
+  → redirect ke halaman pembayaran (Midtrans Snap). Status membership di-update backend lewat
+  webhook; halaman `/membership/payment/finish` (finish URL Midtrans) menampilkan hasil dan
+  mengecek `GET /user/membership` sampai plan aktif. Tier gratis (Bronze) langsung aktif
+  tanpa pembayaran.
+- Backend belum punya endpoint pembayaran membership, jadi kontraknya diusulkan di
+  `docs/specs/membership-payment.md`. Sampai endpoint itu ada, `VITE_USE_MOCK_MEMBERSHIP_PAYMENT=true`
+  memakai halaman **payment simulator** di dalam aplikasi (bayar / batalkan). Dokumen kontrak
+  juga memuat cara memakai ulang gateway & webhook Midtrans yang sudah ada, serta celah keamanan
+  `POST /user/membership` (tier berbayar bisa diaktifkan tanpa bayar). Integrasi menunggu tim backend.
+- Daftar tier diambil dari `GET /user/membership/tiers` (sebelumnya hard-coded), termasuk tier
+  baru **Bronze**; harga ditampilkan dalam Rupiah. Daftar tier dummy dihapus sepenuhnya: di mode
+  mock (`VITE_USE_MOCK_API=true`) tidak ada plan yang ditampilkan, karena endpoint ini butuh sesi
+  login asli. Tier dimuat terpisah dari data dashboard, jadi kalau gagal hanya tab Membership
+  yang menampilkan error dengan tombol Retry.
+- Halaman Roles kini menampilkan **daftar user** (`GET /user/current/all`) dengan pencarian;
+  klik user untuk mengisi form assign role.
+- Tab dashboard tersimpan di URL (`/?tab=membership`).
+
+### Fixed
+
+- **Error 429 "Too many attempts" saat memuat dashboard**: rate limiter backend membatasi
+  10 request/detik untuk **seluruh server** dan 5/detik per endpoint. Request yang ditolak
+  429 kini dicoba ulang otomatis (maks. 2x, jeda ±1 detik).
+- Retry setelah refresh token bisa berulang tanpa batas bila server terus menjawab 401
+  (penanda retry hilang karena axios membuat objek config baru saat request diulang).
+
+## 2026-10-24
 
 ### Added
 

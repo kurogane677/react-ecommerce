@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BadgePercentIcon, CircleCheckIcon, CirclePauseIcon, ClockIcon, CrownIcon, type LucideIcon } from 'lucide-react'
+import { BadgePercentIcon, CircleCheckIcon, CirclePauseIcon, ClockIcon, CreditCardIcon, CrownIcon, type LucideIcon } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,13 +14,29 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { canActivate, discountPercent, MEMBERSHIP_TIERS, type Membership, type MembershipStatus, type MembershipTier } from '@/features/membership/types'
+import { Skeleton } from '@/components/ui/skeleton'
+import { formatPrice } from '@/features/catalog/format'
+import {
+  canActivate,
+  discountPercent,
+  requiresPayment,
+  titleCase,
+  type Membership,
+  type MembershipStatus,
+  type MembershipTier,
+} from '@/features/membership/types'
+import { MOCK_API_ENABLED } from '@/services/api'
 import { cn } from 'cn'
 
 interface Props {
   membership: Membership | null
+  // From GET /user/membership/tiers; null while loading
+  tiers: MembershipTier[] | null
+  tiersError: string | null
+  onRetryTiers: () => void
   busy?: boolean
-  onActivate: (tierId: string) => Promise<boolean>
+  // Paid tiers redirect to the payment page; free tiers activate right away
+  onActivate: (tier: MembershipTier) => Promise<boolean>
   onSuspend: () => Promise<boolean>
 }
 
@@ -31,10 +47,7 @@ const statusDisplay: Record<MembershipStatus, { label: string; variant: 'success
   EXPIRED: { label: 'Expired', variant: 'secondary', icon: ClockIcon },
 }
 
-const titleCase = (name: string) => name.charAt(0) + name.slice(1).toLowerCase()
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
-const formatPrice = (price: number) =>
-  price === 0 ? 'Free' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(price)
 
 function daysLeft(expiresAt: string | null) {
   if (!expiresAt) return null
@@ -123,7 +136,7 @@ function tierAction(membership: Membership | null, tier: MembershipTier) {
   return membership?.status === 'ACTIVE' ? 'Upgrade' : 'Activate'
 }
 
-export function MembershipCard({ membership, busy, onActivate, onSuspend }: Props) {
+export function MembershipCard({ membership, tiers, tiersError, onRetryTiers, busy, onActivate, onSuspend }: Props) {
   // The tier is kept after closing so the dialog text doesn't blank out during its exit animation
   const [pending, setPending] = useState<MembershipTier | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -133,12 +146,15 @@ export function MembershipCard({ membership, busy, onActivate, onSuspend }: Prop
     setConfirming(true)
   }
 
-  // Closes even on failure so the dialog doesn't cover the page's error banner
+  // Closes even on failure so the dialog doesn't cover the page's error banner. A paid tier
+  // navigates to the payment page on success, so closing then is harmless.
   async function confirm() {
     if (!pending) return
-    await onActivate(pending.id)
+    await onActivate(pending)
     setConfirming(false)
   }
+
+  const paid = pending ? requiresPayment(pending) : false
 
   return (
     <div className="grid gap-4">
@@ -155,45 +171,62 @@ export function MembershipCard({ membership, busy, onActivate, onSuspend }: Prop
 
       <section aria-labelledby="membership-plans" className="grid gap-3">
         <h2 id="membership-plans" className="font-medium">Plans</h2>
-        <ul className="grid gap-4 sm:grid-cols-3">
-          {MEMBERSHIP_TIERS.map((tier) => {
-            const isCurrent = membership?.status === 'ACTIVE' && membership.rank === tier.rank
-            const action = tierAction(membership, tier)
-            const discount = discountPercent(tier.benefitsJson)
-            return (
-              <li key={tier.id}>
-                <Card className={cn('h-full', isCurrent && 'ring-2 ring-foreground')}>
-                  <CardHeader>
-                    <CardDescription>{tier.description}</CardDescription>
-                    <CardTitle className="text-lg">{titleCase(tier.name)}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="grid flex-1 content-between gap-4">
-                    <div className="grid gap-1">
-                      <p className="text-2xl font-semibold tracking-tight tabular-nums">
-                        {formatPrice(tier.monthlyPrice)}
-                        {tier.monthlyPrice > 0 && <span className="text-sm font-normal text-muted-foreground"> / month</span>}
-                      </p>
-                      <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                        <BadgePercentIcon className="size-4" aria-hidden />
-                        {discount > 0 ? `${discount}% off every order` : 'Member perks, no discount'}
-                      </p>
-                    </div>
-                    <Button
-                      variant={action === 'Upgrade' || action === 'Activate' ? 'default' : 'outline'}
-                      disabled={busy || !canActivate(membership, tier)}
-                      onClick={() => choose(tier)}
-                    >
-                      {action}
-                    </Button>
-                  </CardContent>
-                </Card>
-              </li>
-            )
-          })}
-        </ul>
+        {tiersError ? (
+          <div className="grid justify-items-start gap-2">
+            <p role="alert" className="text-sm text-destructive">Couldn't load the plans: {tiersError}</p>
+            <Button variant="outline" size="sm" onClick={onRetryTiers}>Retry</Button>
+          </div>
+        ) : !tiers ? (
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Loading plans">
+            {[0, 1, 2, 3].map((i) => <li key={i}><Skeleton className="h-52 rounded-xl" /></li>)}
+          </ul>
+        ) : tiers.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {MOCK_API_ENABLED
+              ? 'Plans come from the backend only. Set VITE_USE_MOCK_API=false to see them.'
+              : 'No plans are available right now. Please check back later.'}
+          </p>
+        ) : (
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {tiers.map((tier) => {
+              const isCurrent = membership?.status === 'ACTIVE' && membership.rank === tier.rank
+              const action = tierAction(membership, tier)
+              const discount = discountPercent(tier.benefitsJson)
+              return (
+                <li key={tier.id}>
+                  <Card className={cn('h-full', isCurrent && 'ring-2 ring-foreground')}>
+                    <CardHeader>
+                      <CardDescription>{tier.description}</CardDescription>
+                      <CardTitle className="text-lg">{titleCase(tier.name)}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid flex-1 content-between gap-4">
+                      <div className="grid gap-1">
+                        <p className="text-2xl font-semibold tracking-tight tabular-nums">
+                          {requiresPayment(tier) ? formatPrice(tier.monthlyPrice) : 'Free'}
+                          {requiresPayment(tier) && <span className="text-sm font-normal text-muted-foreground"> / month</span>}
+                        </p>
+                        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                          <BadgePercentIcon className="size-4" aria-hidden />
+                          {discount > 0 ? `${discount}% off every order` : 'Member perks, no discount'}
+                        </p>
+                      </div>
+                      <Button
+                        variant={action === 'Upgrade' || action === 'Activate' ? 'default' : 'outline'}
+                        disabled={busy || !canActivate(membership, tier)}
+                        onClick={() => choose(tier)}
+                      >
+                        {action}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                </li>
+              )
+            })}
+          </ul>
+        )}
         <p className="text-sm text-muted-foreground">
-          Plans run for one month from activation. Upgrading ends your current plan immediately; downgrades aren't possible
-          while a plan is active.
+          Plans run for one month from activation. Paid plans activate once your payment is confirmed. Upgrading ends your
+          current plan; downgrades aren't possible while a plan is active.
         </p>
       </section>
 
@@ -202,15 +235,16 @@ export function MembershipCard({ membership, busy, onActivate, onSuspend }: Prop
           <AlertDialogHeader>
             <AlertDialogTitle>Activate {pending && titleCase(pending.name)}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {membership?.status === 'ACTIVE'
-                ? `Your ${titleCase(membership.tierName)} plan ends now and the new plan runs for one month.`
-                : 'The plan starts now and runs for one month.'}
+              {pending && paid
+                ? `You'll pay ${formatPrice(pending.monthlyPrice)} for one month on the payment page. The plan activates once the payment is confirmed${membership?.status === 'ACTIVE' ? `, replacing your ${titleCase(membership.tierName)} plan` : ''}.`
+                : `The plan starts now and runs for one month${membership?.status === 'ACTIVE' ? `, replacing your ${titleCase(membership.tierName)} plan` : ''}.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>No</AlertDialogCancel>
             <AlertDialogAction disabled={busy} onClick={() => void confirm()}>
-              {busy ? 'Activating…' : 'Activate plan'}
+              {paid && <CreditCardIcon data-icon="inline-start" aria-hidden />}
+              {busy ? (paid ? 'Opening payment…' : 'Activating…') : paid ? 'Yes, continue to payment' : 'Yes, activate'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

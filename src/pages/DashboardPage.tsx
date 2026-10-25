@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { CalendarIcon, CrownIcon, LogOutIcon, MailCheckIcon, MapPinIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,9 +11,11 @@ import { ProfileCard } from '@/features/dashboard/components/ProfileCard'
 import { SecurityCard } from '@/features/dashboard/components/SecurityCard'
 import { dashboardService } from '@/features/dashboard/service'
 import type { Address, AddressPayload, ChangePasswordPayload, DashboardProfile, ProfileUpdatePayload } from '@/features/dashboard/types'
+import { pendingCheckout } from '@/features/membership/checkout'
 import { MembershipCard } from '@/features/membership/components/MembershipCard'
+import { membershipPaymentService } from '@/features/membership/paymentService'
 import { membershipService } from '@/features/membership/service'
-import type { Membership } from '@/features/membership/types'
+import { requiresPayment, type Membership, type MembershipTier } from '@/features/membership/types'
 import { errorMessage } from '@/lib/errorMessage'
 
 function StatCard({ title, value, icon: Icon }: { title: string; value: string; icon: LucideIcon }) {
@@ -27,6 +30,8 @@ function StatCard({ title, value, icon: Icon }: { title: string; value: string; 
     </Card>
   )
 }
+
+const TABS = ['profile', 'addresses', 'membership', 'security']
 
 function DashboardSkeleton() {
   return (
@@ -45,6 +50,13 @@ export default function DashboardPage() {
   const [profile, setProfile] = useState<DashboardProfile | null>(null)
   const [addresses, setAddresses] = useState<Address[]>([])
   const [membership, setMembership] = useState<Membership | null>(null)
+  // Loaded on their own so a failing tier list only affects the Membership tab; null = loading
+  const [tiers, setTiers] = useState<MembershipTier[] | null>(null)
+  const [tiersError, setTiersError] = useState<string | null>(null)
+  const [tiersKey, setTiersKey] = useState(0)
+  // The open tab lives in the URL so the payment finish page can link back to ?tab=membership
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = TABS.includes(searchParams.get('tab') ?? '') ? searchParams.get('tab')! : 'profile'
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -67,10 +79,27 @@ export default function DashboardPage() {
     }
   }, [reloadKey])
 
+  useEffect(() => {
+    let cancelled = false
+    membershipService
+      .getTiers()
+      .then((next) => !cancelled && setTiers(next))
+      .catch((err) => !cancelled && setTiersError(errorMessage(err)))
+    return () => {
+      cancelled = true
+    }
+  }, [tiersKey])
+
   function retry() {
     setLoading(true)
     setError(null)
     setReloadKey((key) => key + 1)
+  }
+
+  function retryTiers() {
+    setTiers(null)
+    setTiersError(null)
+    setTiersKey((key) => key + 1)
   }
 
   // Resolves to whether the action succeeded; failures are shown in the error banner
@@ -107,8 +136,19 @@ export default function DashboardPage() {
   const changePassword = (payload: ChangePasswordPayload) =>
     mutate(() => dashboardService.changePassword(payload))
 
-  const activateMembership = (tierId: string) =>
-    mutate(async () => setMembership(await membershipService.activate(tierId)))
+  // Paid tiers: the backend creates the payment and activates the membership from the payment
+  // webhook, so the browser only redirects. Free tiers activate directly.
+  const activateMembership = (tier: MembershipTier) =>
+    mutate(async () => {
+      if (!requiresPayment(tier)) {
+        setMembership(await membershipService.activate(tier.id))
+        return
+      }
+      const payment = await membershipPaymentService.createPayment(tier.id)
+      if (!payment.redirectUrl) throw new Error("The payment page couldn't be opened. Please try again.")
+      pendingCheckout.set({ paymentId: payment.id, tierName: tier.name, rank: tier.rank })
+      window.location.assign(payment.redirectUrl)
+    })
 
   // Refetched because suspend answers 204 without the updated membership
   const suspendMembership = () =>
@@ -174,7 +214,11 @@ export default function DashboardPage() {
             />
           </section>
 
-          <Tabs defaultValue="profile" className="gap-4">
+          <Tabs
+            value={tab}
+            onValueChange={(value) => setSearchParams(value === 'profile' ? {} : { tab: String(value) }, { replace: true })}
+            className="gap-4"
+          >
             <TabsList>
               <TabsTrigger value="profile">Profile</TabsTrigger>
               <TabsTrigger value="addresses">Addresses</TabsTrigger>
@@ -196,6 +240,9 @@ export default function DashboardPage() {
             <TabsContent value="membership">
               <MembershipCard
                 membership={membership}
+                tiers={tiers}
+                tiersError={tiersError}
+                onRetryTiers={retryTiers}
                 busy={busy}
                 onActivate={activateMembership}
                 onSuspend={suspendMembership}

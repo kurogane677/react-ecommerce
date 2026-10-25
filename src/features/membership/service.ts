@@ -1,6 +1,6 @@
 import { api, MOCK_API_ENABLED, unwrap } from '@/services/api'
 import { mockMembershipService } from './mockService'
-import type { Membership } from './types'
+import type { Membership, MembershipTier } from './types'
 
 const apiMembershipService = {
   // 204 without a body when the user has never had a membership
@@ -8,7 +8,11 @@ const apiMembershipService = {
     const response = await api.get('/user/membership')
     return response.status === 204 || !response.data ? null : unwrap<Membership>(response)
   },
-  // Replaces (expires) the current membership; the new one runs for one month
+  // Active tiers only, ordered by rank
+  async getTiers(): Promise<MembershipTier[]> {
+    return unwrap<MembershipTier[]>(await api.get('/user/membership/tiers'))
+  },
+  // Activates without payment: used for free tiers. Paid tiers go through membershipPaymentService.
   async activate(tierId: string): Promise<Membership> {
     return unwrap<Membership>(await api.post('/user/membership', { tierId }))
   },

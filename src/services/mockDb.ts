@@ -1,7 +1,7 @@
 import { seedProducts, upgradeProducts } from '@/features/catalog/mockSeed'
 import type { Product } from '@/features/catalog/types'
 import type { Address } from '@/features/dashboard/types'
-import type { Membership } from '@/features/membership/types'
+import type { Membership, MembershipPayment } from '@/features/membership/types'
 import { decodeAccessToken, encodeMockAccessToken, type Role } from '@/features/auth/jwt'
 import type { UserProfile } from '@/features/auth/types'
 import { handleUnauthorized } from './api'
@@ -22,10 +22,12 @@ interface MockData {
   addresses: (Address & { userId: string })[]
   products: Product[]
   memberships: (Membership & { userId: string })[]
+  membershipPayments: (MembershipPayment & { userId: string })[]
 }
 
 const KEY = 'mock-db'
-const SEED_USER_ID = 'user-1'
+// A GUID like the backend's, so it passes the role form's validation
+const SEED_USER_ID = 'b7d1c2e4-5a6f-4c3b-9d8e-0f1a2b3c4d5e'
 
 export const DEMO_CREDENTIALS = { email: 'budi.santoso@example.com', password: 'Password123!' }
 
@@ -87,10 +89,12 @@ function seed(): MockData {
         benefitsJson: '{"discountPercent":5}',
       },
     ],
+    membershipPayments: [],
   }
 }
 
-const defaultRoles = (userId: string): Role[] => (userId === SEED_USER_ID ? ['CUSTOMER', 'ADMIN'] : ['CUSTOMER'])
+// 'user-1' is the seed user's ID in data saved before it became a GUID
+const defaultRoles = (userId: string): Role[] => ([SEED_USER_ID, 'user-1'].includes(userId) ? ['CUSTOMER', 'ADMIN'] : ['CUSTOMER'])
 
 function load(): MockData {
   try {

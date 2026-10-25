@@ -6,6 +6,10 @@ declare module 'axios' {
     // The endpoint answers 401 for a business reason (e.g. a wrong current password), not an
     // expired session, so the 401 handler must not refresh or end the session
     expectedAuthError?: boolean
+    // Retry bookkeeping. Kept on the config because a re-sent request gets a new config object
+    // (so a WeakSet of configs never matches it) while custom fields are carried over.
+    authRetried?: boolean
+    rateLimitRetries?: number
   }
 }
 
@@ -107,19 +111,34 @@ api.interceptors.request.use(async (config) => {
   return config
 })
 
-const retried = new WeakSet<InternalAxiosRequestConfig>()
+// The backend's rate limiter allows 10 requests/s server-wide and 5/s per endpoint, so a page that
+// loads several things at once can be rejected. The limiter answers before the endpoint runs,
+// which makes retrying safe for any method.
+const RATE_LIMIT_RETRIES = 2
+
+async function retryRateLimited(error: AxiosError, config: InternalAxiosRequestConfig) {
+  const attempt = config.rateLimitRetries ?? 0
+  if (attempt >= RATE_LIMIT_RETRIES) return Promise.reject(error)
+  config.rateLimitRetries = attempt + 1
+  // The window is one second; jitter keeps parallel retries from colliding again
+  const retryAfter = Number(error.response?.headers['retry-after'])
+  const waitMs = (retryAfter > 0 ? retryAfter * 1000 : 1000) + Math.random() * 500
+  await new Promise((resolve) => setTimeout(resolve, waitMs))
+  return api.request(config)
+}
 
 // Safety net for tokens revoked or expired server-side despite the proactive refresh above
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const config = error.config
+    if (config && error.response?.status === 429) return retryRateLimited(error, config)
     if (error.response?.status !== 401 || !config || config.expectedAuthError || isPublicAuthCall(config.url)) {
       return Promise.reject(error)
     }
     const tokens = tokenStorage.get()
-    if (tokens && !retried.has(config)) {
-      retried.add(config)
+    if (tokens && !config.authRetried) {
+      config.authRetried = true
       const accessToken = await refreshAccessToken(tokens.refreshToken)
       if (accessToken) {
         config.headers.set('Authorization', `Bearer ${accessToken}`)

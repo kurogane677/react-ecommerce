@@ -23,6 +23,9 @@ The backend is a .NET API with JWT bearer auth and **no CORS**, so in dev the br
 
 - `VITE_USE_MOCK_API` — anything other than `'false'` swaps auth, profile and addresses to the in-memory mock backend.
 - `VITE_USE_MOCK_CATALOG` — the catalog has no backend spec yet, so it stays on mock data unless this is `'false'`.
+- `VITE_USE_MOCK_MEMBERSHIP_PAYMENT` — the backend has no membership payment endpoint yet (proposal: `docs/specs/membership-payment.md`), so paid plans go to the in-app simulator at `/membership/payment/simulator` unless this is `'false'`. Paying there plays the Midtrans webhook by calling the real (or mock) `POST /user/membership`.
+
+Membership payment flow: confirm dialog → `membershipPaymentService.createPayment` → full-page redirect to `redirectUrl` → Midtrans returns to `/membership/payment/finish`, which only polls `GET /user/membership`; the backend activates the plan from the webhook. Free tiers (`monthlyPrice = 0`) call `POST /user/membership` directly. Membership tiers have no dummy data: they always come from `GET /user/membership/tiers`, so with `VITE_USE_MOCK_API` on (mock token, no real session) the plan list is empty.
 
 When a spec is vague or wrong (it has been: e.g. the password route), check the running backend's OpenAPI at `http://localhost:5274/openapi/v1.json` or its source at `C:\laragon\www\dotnet\dotnet-e-commerce-service`.
 
@@ -41,6 +44,8 @@ API contracts live in `docs/specs/*.md` (authentication, profile, addresses, mem
 - The user and roles are **decoded from the access token** (`features/auth/jwt.ts`, including ASP.NET's `ClaimTypes.Role` claim), not fetched. Roles: `CUSTOMER`, `SELLER`, `ADMIN`; `RequireRole` mirrors backend RBAC.
 - `api.ts` refreshes the access token proactively before expiry and retries once on 401. The backend revokes **all** sessions if a rotated refresh token is reused, so refreshes are serialized across tabs with Web Locks and re-read storage before rotating — preserve this when touching token logic. Only a 400/401 from refresh ends the session; network errors don't.
 - Login/refresh send an `X-Device-Name` header.
+- The backend rate limiter allows only 10 req/s **server-wide** (all users) and 5 req/s per endpoint; `api.ts` retries 429s. Avoid firing many parallel requests on one page.
+- Retry bookkeeping lives on custom axios config fields (`authRetried`, `rateLimitRetries`): a re-sent request gets a new config object, so WeakSets of configs don't work.
 - Endpoints that answer 401 for a business reason (wrong current password) must pass `{ expectedAuthError: true }` in the axios config, or the 401 handler will end the session.
 
 ## Gotchas

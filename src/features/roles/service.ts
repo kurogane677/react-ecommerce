@@ -1,9 +1,15 @@
 import { isAxiosError } from 'axios'
 import type { Role } from '@/features/auth/jwt'
-import { api, MOCK_API_ENABLED } from '@/services/api'
+import type { UserProfile } from '@/features/auth/types'
+import { api, MOCK_API_ENABLED, unwrap } from '@/services/api'
 import { mockRoleService } from './mockService'
 
 const apiRoleService = {
+  // AdminOnly (docs/specs/user-membership-and-user-lists.md). The response is the profile shape,
+  // not the firstName/lastName/roles shape the spec describes, and carries no roles.
+  async listUsers(): Promise<UserProfile[]> {
+    return unwrap<UserProfile[]>(await api.get('/user/current/all'))
+  },
   // AdminOnly (docs/specs/user-rbac.md); assigning a role the user already has is a no-op
   async assignRole(userId: string, role: Role): Promise<void> {
     try {

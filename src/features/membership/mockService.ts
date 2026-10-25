@@ -1,6 +1,6 @@
 import { currentUser, delay, mockDb, persist } from '@/services/mockDb'
 import type { MembershipService } from './service'
-import { canActivate, MEMBERSHIP_TIERS, type Membership } from './types'
+import type { Membership } from './types'
 
 // The latest membership of the user, expired lazily on read like the backend does
 function current(userId: string) {
@@ -26,30 +26,18 @@ export const mockMembershipService: MembershipService = {
     const membership = current(currentUser().profile.id)
     return membership ? strip(membership) : null
   },
-  async activate(tierId) {
+  // Tiers only come from the backend (no dummy list), and GET /user/membership/tiers needs a real
+  // session. A mock token would get a 401 and end the session, so the mock offers no plans.
+  async getTiers() {
     await delay()
-    const userId = currentUser().profile.id
-    const tier = MEMBERSHIP_TIERS.find((item) => item.id === tierId)
-    if (!tier) throw new Error('Membership tier not found')
-    const existing = current(userId)
-    if (existing && !canActivate(existing, tier)) throw new Error('Current membership is equal or higher')
-    if (existing) existing.status = 'EXPIRED'
-    const startedAt = new Date()
-    const expiresAt = new Date(startedAt)
-    expiresAt.setMonth(expiresAt.getMonth() + 1)
-    const membership = {
-      id: crypto.randomUUID(),
-      userId,
-      tierName: tier.name,
-      rank: tier.rank,
-      status: 'ACTIVE' as const,
-      startedAt: startedAt.toISOString(),
-      expiresAt: expiresAt.toISOString(),
-      benefitsJson: tier.benefitsJson,
-    }
-    mockDb.memberships.push(membership)
-    persist()
-    return strip(membership)
+    currentUser()
+    return []
+  },
+  // Unreachable from the UI without tiers; kept so the service shape matches the backend
+  async activate() {
+    await delay()
+    currentUser()
+    throw new Error('Membership plans are only available with the real backend (VITE_USE_MOCK_API=false)')
   },
   async suspend() {
     await delay()
