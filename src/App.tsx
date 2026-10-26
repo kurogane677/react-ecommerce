@@ -8,7 +8,6 @@ import CatalogPage from '@/pages/CatalogPage'
 import DashboardPage from '@/pages/DashboardPage'
 import LoginPage from '@/pages/LoginPage'
 import MembershipPaymentFinishPage from '@/pages/MembershipPaymentFinishPage'
-import MembershipPaymentSimulatorPage from '@/pages/MembershipPaymentSimulatorPage'
 import RegisterPage from '@/pages/RegisterPage'
 
 function App() {
@@ -19,8 +18,6 @@ function App() {
         <Route path="/register" element={<RegisterPage />} />
       </Route>
       <Route element={<RequireAuth />}>
-        {/* Full-page stand-in for the Midtrans page, used while membership payments are mocked */}
-        <Route path="/membership/payment/simulator" element={<MembershipPaymentSimulatorPage />} />
         <Route element={<AdminLayout />}>
           <Route path="/" element={<DashboardPage />} />
           {/* Midtrans redirects here after payment (finish URL) */}

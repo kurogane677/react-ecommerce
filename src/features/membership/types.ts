@@ -22,15 +22,16 @@ export interface MembershipTier {
   isActive: boolean
 }
 
-export type MembershipPaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED'
+export type MembershipPaymentStatus = 'PENDING' | 'PAID' | 'CANCELLED'
 
-// Proposed contract, see docs/specs/membership-payment.md
+// MembershipPaymentResponse from POST /user/membership/pay (docs/specs/membership-payment.md)
 export interface MembershipPayment {
-  id: string
+  paymentId: string
   tierId: string
+  tierName: string
   amount: number
   status: MembershipPaymentStatus
-  snapToken: string | null
+  snapToken: string
   redirectUrl: string | null
   createdAt: string
 }

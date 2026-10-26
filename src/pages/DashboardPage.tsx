@@ -146,7 +146,7 @@ export default function DashboardPage() {
       }
       const payment = await membershipPaymentService.createPayment(tier.id)
       if (!payment.redirectUrl) throw new Error("The payment page couldn't be opened. Please try again.")
-      pendingCheckout.set({ paymentId: payment.id, tierName: tier.name, rank: tier.rank })
+      pendingCheckout.set({ paymentId: payment.paymentId, tierName: tier.name, rank: tier.rank })
       window.location.assign(payment.redirectUrl)
     })
 

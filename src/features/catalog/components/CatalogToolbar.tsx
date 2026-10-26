@@ -3,49 +3,17 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { defaultFilters, hasActiveFilters, type CatalogFilters } from '@/features/catalog/filters'
-import { PRODUCT_CATEGORIES, stockLabels } from '@/features/catalog/types'
-
-const categoryItems = [{ value: 'all', label: 'All categories' }, ...PRODUCT_CATEGORIES.map((value) => ({ value, label: value }))]
-
-const statusItems = [
-  { value: 'all', label: 'All statuses' },
-  { value: 'active', label: 'Active' },
-  { value: 'draft', label: 'Draft' },
-  { value: 'archived', label: 'Archived' },
-]
-
-const stockItems = [
-  { value: 'all', label: 'All inventory' },
-  ...Object.entries(stockLabels).map(([value, label]) => ({ value, label })),
-]
+import { categoryOptions, type Category } from '@/features/catalog/types'
 
 interface Props {
   filters: CatalogFilters
+  categories: Category[]
   onChange: (filters: CatalogFilters) => void
 }
 
-function FilterSelect({ label, items, value, onChange }: {
-  label: string
-  items: { value: string; label: string }[]
-  value: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <Select items={items} value={value} onValueChange={(next) => onChange(next ?? 'all')}>
-      <SelectTrigger aria-label={label} className="h-9 w-full bg-card sm:w-40">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
-
-export function CatalogToolbar({ filters, onChange }: Props) {
+export function CatalogToolbar({ filters, categories, onChange }: Props) {
   const update = (patch: Partial<CatalogFilters>) => onChange({ ...filters, ...patch })
+  const categoryItems = [{ value: 'all', label: 'All categories' }, ...categoryOptions(categories)]
 
   return (
     <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
@@ -54,26 +22,23 @@ export function CatalogToolbar({ filters, onChange }: Props) {
         <Input
           type="search"
           aria-label="Search products"
-          placeholder="Search name, SKU or brand"
+          placeholder="Whole word or exact SKU"
           className="h-9 bg-card pl-8"
           value={filters.search}
           onChange={(event) => update({ search: event.target.value })}
         />
       </div>
       <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <FilterSelect label="Category" items={categoryItems} value={filters.category} onChange={(category) => update({ category })} />
-        <FilterSelect
-          label="Status"
-          items={statusItems}
-          value={filters.status}
-          onChange={(status) => update({ status: status as CatalogFilters['status'] })}
-        />
-        <FilterSelect
-          label="Inventory"
-          items={stockItems}
-          value={filters.stock}
-          onChange={(stock) => update({ stock: stock as CatalogFilters['stock'] })}
-        />
+        <Select items={categoryItems} value={filters.categoryId} onValueChange={(categoryId) => update({ categoryId: categoryId ?? 'all' })}>
+          <SelectTrigger aria-label="Category" className="h-9 w-full bg-card sm:w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {categoryItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {hasActiveFilters(filters) && (
           <Button variant="ghost" className="h-9" onClick={() => onChange(defaultFilters)}>
             <XIcon data-icon="inline-start" /> Clear

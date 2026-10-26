@@ -1,7 +1,5 @@
-import { seedProducts, upgradeProducts } from '@/features/catalog/mockSeed'
-import type { Product } from '@/features/catalog/types'
 import type { Address } from '@/features/dashboard/types'
-import type { Membership, MembershipPayment } from '@/features/membership/types'
+import type { Membership } from '@/features/membership/types'
 import { decodeAccessToken, encodeMockAccessToken, type Role } from '@/features/auth/jwt'
 import type { UserProfile } from '@/features/auth/types'
 import { handleUnauthorized } from './api'
@@ -20,9 +18,7 @@ interface MockUser {
 interface MockData {
   users: MockUser[]
   addresses: (Address & { userId: string })[]
-  products: Product[]
   memberships: (Membership & { userId: string })[]
-  membershipPayments: (MembershipPayment & { userId: string })[]
 }
 
 const KEY = 'mock-db'
@@ -76,7 +72,6 @@ function seed(): MockData {
         isDefault: false,
       },
     ],
-    products: seedProducts(),
     memberships: [
       {
         id: 'membership-1',
@@ -88,8 +83,7 @@ function seed(): MockData {
         expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
         benefitsJson: '{"discountPercent":5}',
       },
-    ],
-    membershipPayments: [],
+    ]
   }
 }
 
@@ -101,12 +95,15 @@ function load(): MockData {
     const raw = localStorage.getItem(KEY)
     // Spread over the seed so data saved before a collection existed still gets it
     if (raw) {
-      const stored = JSON.parse(raw) as Partial<MockData>
+      const stored = JSON.parse(raw) as Partial<MockData> & { products?: unknown; membershipPayments?: unknown }
+      // Products moved to the real backend; drop the old dummy catalog from saved data
+      delete stored.products
+      // Membership payments moved to the real backend (Midtrans) too
+      delete stored.membershipPayments
       return {
         ...seed(),
         ...stored,
         ...(stored.users && { users: stored.users.map((user) => ({ ...user, roles: user.roles ?? defaultRoles(user.profile.id) })) }),
-        ...(stored.products && { products: upgradeProducts(stored.products) }),
       }
     }
   } catch {

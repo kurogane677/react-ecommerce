@@ -1,34 +1,27 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
-  AVAILABILITY_OPTIONS,
-  SORT_OPTIONS,
+  STOREFRONT_PAGE_SIZE,
   activeFilterCount,
   emptyBrowseState,
-  filterCatalog,
   parseBrowseState,
-  sortCatalog,
+  toProductQuery,
   toSearchParams,
   type BrowseState,
-  type SortKey,
 } from '@/features/catalog/browse'
 import { BrowseFilters } from '@/features/catalog/components/storefront/BrowseFilters'
 import { ProductCard } from '@/features/catalog/components/storefront/ProductCard'
-import { formatPrice } from '@/features/catalog/format'
-import { catalogService } from '@/features/catalog/service'
-import type { Product } from '@/features/catalog/types'
-import { errorMessage } from '@/lib/errorMessage'
+import { formatNumber, formatPrice } from '@/features/catalog/format'
+import { useCategories, useProducts } from '@/features/catalog/hooks'
+import { categoryLabel, type Category } from '@/features/catalog/types'
 import { cn } from 'cn'
 
-const sortItems = SORT_OPTIONS.map(({ value, label }) => ({ value, label }))
-
-const pluralize = (count: number) => `${count} ${count === 1 ? 'product' : 'products'}`
+const pluralize = (count: number) => `${formatNumber(count)} ${count === 1 ? 'product' : 'products'}`
 
 interface Chip {
   key: string
@@ -36,15 +29,10 @@ interface Chip {
   remove: Partial<BrowseState>
 }
 
-function activeChips(state: BrowseState): Chip[] {
+function activeChips(state: BrowseState, categories: Category[]): Chip[] {
   const chips: Chip[] = []
   if (state.q.trim()) chips.push({ key: 'q', label: `“${state.q.trim()}”`, remove: { q: '' } })
-  state.categories.forEach((category) =>
-    chips.push({ key: `c-${category}`, label: category, remove: { categories: state.categories.filter((item) => item !== category) } }),
-  )
-  state.brands.forEach((brand) =>
-    chips.push({ key: `b-${brand}`, label: brand, remove: { brands: state.brands.filter((item) => item !== brand) } }),
-  )
+  if (state.categoryId) chips.push({ key: 'category', label: categoryLabel(categories, state.categoryId), remove: { categoryId: null } })
   if (state.minPrice !== null || state.maxPrice !== null) {
     const label =
       state.minPrice !== null && state.maxPrice !== null
@@ -54,13 +42,6 @@ function activeChips(state: BrowseState): Chip[] {
           : `Up to ${formatPrice(state.maxPrice ?? 0)}`
     chips.push({ key: 'price', label, remove: { minPrice: null, maxPrice: null } })
   }
-  state.availability.forEach((value) =>
-    chips.push({
-      key: `a-${value}`,
-      label: AVAILABILITY_OPTIONS.find((option) => option.value === value)?.label ?? value,
-      remove: { availability: state.availability.filter((item) => item !== value) },
-    }),
-  )
   return chips
 }
 
@@ -78,7 +59,7 @@ function FilterChips({ chips, onRemove, onClearAll, className }: FilterChipsProp
         <button
           key={chip.key}
           type="button"
-          onClick={() => onRemove(chip.remove)}
+          onClick={() => onRemove({ ...chip.remove, page: 1 })}
           className="inline-flex h-7 items-center gap-1.5 rounded-full border bg-card px-3 text-xs transition-colors hover:border-foreground/30"
           aria-label={`Remove filter ${chip.label}`}
         >
@@ -107,31 +88,11 @@ function GridSkeleton() {
 
 export default function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const [products, setProducts] = useState<Product[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
   const [filtersOpen, setFiltersOpen] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    catalogService
-      .getStorefrontProducts()
-      .then((next) => !cancelled && setProducts(next))
-      .catch((err) => !cancelled && setError(errorMessage(err)))
-      .finally(() => !cancelled && setLoading(false))
-    return () => {
-      cancelled = true
-    }
-  }, [reloadKey])
-
-  function retry() {
-    setLoading(true)
-    setError(null)
-    setReloadKey((key) => key + 1)
-  }
-
+  const [reloadKey, setReloadKey] = useState(0)
   const state = parseBrowseState(searchParams)
+  const { page, loading, error } = useProducts(toProductQuery(state, STOREFRONT_PAGE_SIZE), reloadKey)
+  const { categories } = useCategories()
   // The input keeps its own copy because URL updates lag behind fast typing and would drop keystrokes
   const [query, setQuery] = useState(state.q)
 
@@ -140,13 +101,19 @@ export default function CatalogPage() {
     if (patch.q !== undefined) setQuery(patch.q)
     setSearchParams((current) => toSearchParams({ ...parseBrowseState(current), ...patch }), { replace: true })
   }
-  const clearAll = () => update({ ...emptyBrowseState, sort: state.sort })
+  const clearAll = () => update(emptyBrowseState)
 
-  const results = sortCatalog(filterCatalog(products, state), state.sort)
-  const chips = activeChips(state)
+  function goToPage(next: number) {
+    setSearchParams((current) => toSearchParams({ ...parseBrowseState(current), page: next }))
+    document.getElementById('catalog-results')?.scrollIntoView({ block: 'start' })
+  }
+
+  const chips = activeChips(state, categories ?? [])
   const filterCount = activeFilterCount(state)
-  const countLabel =
-    filterCount > 0 ? `${results.length} of ${pluralize(products.length)}` : pluralize(products.length)
+  const total = page?.pagination.total ?? 0
+  const totalPages = Math.max(1, page?.pagination.totalPage ?? 1)
+  const products = page?.items ?? []
+  const firstLoad = loading && !page
 
   return (
     <main className="mx-auto grid w-full max-w-7xl gap-10 px-4 pt-8 pb-16 sm:px-6 lg:px-8 lg:pt-10">
@@ -167,73 +134,79 @@ export default function CatalogPage() {
             </p>
           </div>
           <p className="text-sm font-medium" aria-live="polite">
-            {loading ? 'Loading products…' : countLabel}
+            {firstLoad ? 'Loading products…' : filterCount > 0 ? `${pluralize(total)} found` : pluralize(total)}
           </p>
         </div>
-        <div className="relative w-full lg:w-80">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            aria-label="Search the collection"
-            placeholder="Search by name, category or keyword"
-            className="h-10 bg-card pl-9"
-            value={query}
-            onChange={(event) => update({ q: event.target.value })}
-          />
+        <div className="grid w-full gap-1.5 lg:w-80">
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              aria-label="Search the collection"
+              aria-describedby="catalog-search-hint"
+              placeholder="Search products"
+              className="h-10 bg-card pl-9"
+              value={query}
+              onChange={(event) => update({ q: event.target.value, page: 1 })}
+            />
+          </div>
+          {/* The backend searches whole words (full-text) or an exact SKU */}
+          <p id="catalog-search-hint" className="text-xs text-muted-foreground">Matches whole words or an exact SKU.</p>
         </div>
       </header>
 
       <div className="grid gap-8 lg:grid-cols-[15rem_1fr] lg:gap-12">
         <aside aria-label="Filters" className="hidden lg:block">
           <div className="sticky top-6">
-            {!loading && <BrowseFilters products={products} state={state} onChange={update} />}
+            <BrowseFilters categories={categories} state={state} onChange={update} />
           </div>
         </aside>
 
-        <section aria-label="Products" className="grid content-start gap-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Button variant="outline" className="h-9 bg-card lg:hidden" onClick={() => setFiltersOpen(true)} disabled={loading}>
+        <section id="catalog-results" aria-label="Products" className="grid scroll-mt-6 content-start gap-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="outline" className="h-9 bg-card lg:hidden" onClick={() => setFiltersOpen(true)}>
               <SlidersHorizontalIcon data-icon="inline-start" /> Filters{filterCount > 0 && ` (${filterCount})`}
             </Button>
-            {chips.length > 0 && (
-              <FilterChips chips={chips} onRemove={update} onClearAll={clearAll} className="max-lg:hidden" />
-            )}
-            <div className="ml-auto flex items-center gap-2">
-              <span id="sort-label" className="text-sm text-muted-foreground max-sm:sr-only">Sort by</span>
-              <Select items={sortItems} value={state.sort} onValueChange={(sort) => update({ sort: (sort ?? 'featured') as SortKey })}>
-                <SelectTrigger aria-labelledby="sort-label" className="h-9 w-48 bg-card">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {sortItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {chips.length > 0 && <FilterChips chips={chips} onRemove={update} onClearAll={clearAll} />}
           </div>
-
-          {chips.length > 0 && <FilterChips chips={chips} onRemove={update} onClearAll={clearAll} className="lg:hidden" />}
 
           {error ? (
             <div className="grid justify-items-start gap-3 rounded-lg border border-destructive/30 bg-card p-6">
               <p className="text-destructive">{error}</p>
-              <Button variant="outline" onClick={retry}>Try again</Button>
+              <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Try again</Button>
             </div>
-          ) : loading ? (
+          ) : firstLoad ? (
             <GridSkeleton />
-          ) : results.length === 0 ? (
+          ) : products.length === 0 ? (
             <div className="grid justify-items-center gap-3 rounded-lg border border-dashed bg-card px-6 py-20 text-center">
               <p className="font-serif text-2xl">Nothing matches just yet</p>
               <p className="max-w-sm text-sm text-muted-foreground">
-                Try a broader search or remove a filter to see more of the collection.
+                Try a whole word, an exact SKU, or remove a filter to see more of the collection.
               </p>
               {filterCount > 0 && <Button variant="outline" onClick={clearAll}>Clear All</Button>}
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 xl:grid-cols-3">
-              {results.map((product) => <ProductCard key={product.id} product={product} />)}
-            </div>
+            <>
+              <div
+                aria-busy={loading}
+                className={cn('grid grid-cols-2 gap-x-4 gap-y-10 transition-opacity sm:gap-x-6 xl:grid-cols-3', loading && 'opacity-60')}
+              >
+                {products.map((product) => (
+                  <ProductCard key={product.id} product={product} categoryName={categoryLabel(categories ?? [], product.categoryId)} />
+                ))}
+              </div>
+              {totalPages > 1 && (
+                <nav aria-label="Pagination" className="flex items-center justify-between gap-3 border-t pt-6">
+                  <Button variant="outline" className="h-9 bg-card" disabled={state.page <= 1 || loading} onClick={() => goToPage(state.page - 1)}>
+                    <ChevronLeftIcon data-icon="inline-start" /> Previous
+                  </Button>
+                  <span className="text-sm text-muted-foreground tabular-nums">Page {state.page} of {totalPages}</span>
+                  <Button variant="outline" className="h-9 bg-card" disabled={state.page >= totalPages || loading} onClick={() => goToPage(state.page + 1)}>
+                    Next <ChevronRightIcon data-icon="inline-end" />
+                  </Button>
+                </nav>
+              )}
+            </>
           )}
         </section>
       </div>
@@ -243,10 +216,12 @@ export default function CatalogPage() {
           <DialogHeader>
             <DialogTitle>Filters</DialogTitle>
           </DialogHeader>
-          <BrowseFilters products={products} state={state} onChange={update} />
+          <BrowseFilters categories={categories} state={state} onChange={update} />
           <DialogFooter className="sticky -bottom-4 flex-row bg-popover">
             <Button variant="outline" className="flex-1 sm:flex-none" onClick={clearAll} disabled={filterCount === 0}>Clear All</Button>
-            <Button className="flex-1 sm:flex-none" onClick={() => setFiltersOpen(false)}>Show {pluralize(results.length)}</Button>
+            <Button className="flex-1 sm:flex-none" onClick={() => setFiltersOpen(false)}>
+              {loading ? 'Show results' : `Show ${pluralize(total)}`}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

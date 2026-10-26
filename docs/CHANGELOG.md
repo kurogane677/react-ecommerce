@@ -4,7 +4,47 @@ Semua perubahan penting pada proyek ini dicatat di file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
+## [Unreleased] - 2026-10-26
+
+### Changed
+
+- **Pembayaran membership memakai backend asli**: tier berbayar kini memanggil
+  `POST /user/membership/pay` dan diarahkan ke halaman Midtrans Snap (sandbox). Kontrak di
+  `docs/specs/membership-payment.md` diperbarui sesuai implementasi backend (`paymentId`,
+  status `PENDING`/`PAID`/`CANCELLED`).
+
+### Removed
+
+- Payment simulator (`/membership/payment/simulator`) dan flag `VITE_USE_MOCK_MEMBERSHIP_PAYMENT`.
+
+### Known limitations (backend)
+
+- Dashboard Midtrans hanya punya satu Payment Notification URL, sedangkan order dan membership
+  memakai webhook berbeda dan Snap request tidak mengirim header override. Salah satunya tidak
+  akan pernah dipanggil Midtrans.
+- `POST /user/membership` masih bisa mengaktifkan tier berbayar tanpa bayar.
+- Finish URL harus diatur di dashboard Midtrans; di lokal webhook tidak bisa dijangkau Midtrans,
+  jadi membership tetap pending setelah bayar di sandbox.
+
 ## [Unreleased] - 2026-10-25
+
+### Changed
+
+- **Catalog terintegrasi dengan backend** (`/api/products`, `/api/categories`); data dummy catalog
+  dan flag `VITE_USE_MOCK_CATALOG` dihapus. Search, filter kategori, filter harga, dan paging kini
+  berjalan di server (search di-debounce agar tidak kena rate limit). Kategori tampil sebagai
+  path ("Induk / Anak"). Gambar memakai foto primary dari `images`.
+- Fitur yang tidak ada di backend dihapus dari UI: brand, tag, featured, sort (backend hanya
+  mengurutkan berdasarkan nama), filter ketersediaan, jumlah per filter, status draft/archived
+  (kini Active/Inactive), dan ambang stok per produk (kini konstanta 10, hanya untuk badge).
+- Form produk: SKU opsional (backend membuatkan bila kosong), harga boleh 2 desimal, kategori
+  boleh kosong, dan create mengirim `Idempotency-Key` supaya double submit tidak membuat duplikat.
+
+### Known limitations (backend)
+
+- `GET /api/products` hanya mengembalikan produk aktif, juga untuk admin: produk yang
+  dinonaktifkan hilang dari halaman admin dan tidak bisa diaktifkan lagi dari UI.
+- Search hanya cocok untuk kata utuh atau SKU persis (full-text Postgres), bukan sebagian kata.
 
 ### Added
 
