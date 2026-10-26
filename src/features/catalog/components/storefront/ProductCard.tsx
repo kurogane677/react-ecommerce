@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { PackageIcon } from 'lucide-react'
+import { AddToCartButton } from '@/features/cart/components/AddToCartButton'
 import { formatPrice } from '@/features/catalog/format'
 import { stockLevel, textAttributes, type Product } from '@/features/catalog/types'
 import { cn } from 'cn'
@@ -42,6 +43,7 @@ export function ProductCard({ product, categoryName }: { product: Product; categ
           {formatPrice(product.price)}
         </p>
       </div>
+      <AddToCartButton product={product} />
     </article>
   )
 }

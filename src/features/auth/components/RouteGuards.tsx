@@ -3,11 +3,12 @@ import { ShieldAlertIcon } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
 import type { Role } from '@/features/auth/jwt'
 
-// Sends anonymous users to /login, remembering where they were going
+// Sends anonymous users to /login, remembering where they were going (with the query, e.g. the
+// order_id Midtrans adds to the payment finish URL)
 export function RequireAuth() {
   const { isAuthenticated } = useAuth()
   const location = useLocation()
-  if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   return <Outlet />
 }
 

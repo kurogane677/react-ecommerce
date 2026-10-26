@@ -22,7 +22,8 @@ export interface MembershipTier {
   isActive: boolean
 }
 
-export type MembershipPaymentStatus = 'PENDING' | 'PAID' | 'CANCELLED'
+// The backend only writes CANCELLED today; its doc also names EXPIRED for expired payments
+export type MembershipPaymentStatus = 'PENDING' | 'PAID' | 'CANCELLED' | 'EXPIRED'
 
 // MembershipPaymentResponse from POST /user/membership/pay (docs/specs/membership-payment.md)
 export interface MembershipPayment {
@@ -52,5 +53,11 @@ export function canActivate(current: Membership | null, tier: MembershipTier) {
 }
 
 export const requiresPayment = (tier: MembershipTier) => tier.monthlyPrice > 0
+
+// Paying for the active tier again extends it by a month from its current end date
+// (POST /user/membership/recurring). Free tiers can't be renewed: they don't go through payment.
+export function canRenew(current: Membership | null, tier: MembershipTier) {
+  return current?.status === 'ACTIVE' && current.rank === tier.rank && requiresPayment(tier)
+}
 
 export const titleCase = (name: string) => name.charAt(0) + name.slice(1).toLowerCase()

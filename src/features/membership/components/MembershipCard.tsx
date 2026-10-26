@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BadgePercentIcon, CircleCheckIcon, CirclePauseIcon, ClockIcon, CreditCardIcon, CrownIcon, type LucideIcon } from 'lucide-react'
+import { BadgePercentIcon, CircleCheckIcon, CirclePauseIcon, ClockIcon, CreditCardIcon, CrownIcon, RefreshCwIcon, type LucideIcon } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatPrice } from '@/features/catalog/format'
 import {
   canActivate,
+  canRenew,
   discountPercent,
   requiresPayment,
   titleCase,
@@ -35,7 +36,8 @@ interface Props {
   tiersError: string | null
   onRetryTiers: () => void
   busy?: boolean
-  // Paid tiers redirect to the payment page; free tiers activate right away
+  // Paid tiers redirect to the payment page (renewing the active one extends it); free tiers
+  // activate right away
   onActivate: (tier: MembershipTier) => Promise<boolean>
   onSuspend: () => Promise<boolean>
 }
@@ -48,6 +50,12 @@ const statusDisplay: Record<MembershipStatus, { label: string; variant: 'success
 }
 
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
+
+function addMonth(iso: string) {
+  const date = new Date(iso)
+  date.setUTCMonth(date.getUTCMonth() + 1)
+  return date.toISOString()
+}
 
 function daysLeft(expiresAt: string | null) {
   if (!expiresAt) return null
@@ -63,7 +71,7 @@ export function MembershipStatusBadge({ status }: { status: MembershipStatus }) 
   )
 }
 
-function CurrentMembership({ membership, busy, onSuspend }: Pick<Props, 'busy' | 'onSuspend'> & { membership: Membership }) {
+function CurrentMembership({ membership, busy, onSuspend, onRenew }: Pick<Props, 'busy' | 'onSuspend'> & { membership: Membership; onRenew?: () => void }) {
   const [confirming, setConfirming] = useState(false)
   // Closes even on failure so the dialog doesn't cover the page's error banner
   async function suspend() {
@@ -81,7 +89,12 @@ function CurrentMembership({ membership, busy, onSuspend }: Pick<Props, 'busy' |
           <MembershipStatusBadge status={membership.status} />
         </CardTitle>
         {membership.status === 'ACTIVE' && (
-          <CardAction>
+          <CardAction className="flex gap-2">
+            {onRenew && (
+              <Button variant="outline" size="sm" disabled={busy} onClick={onRenew}>
+                <RefreshCwIcon data-icon="inline-start" aria-hidden /> Renew
+              </Button>
+            )}
             <AlertDialog open={confirming} onOpenChange={setConfirming}>
               <AlertDialogTrigger render={<Button variant="outline" size="sm" disabled={busy} />}>Suspend</AlertDialogTrigger>
               <AlertDialogContent>
@@ -131,6 +144,7 @@ function CurrentMembership({ membership, busy, onSuspend }: Pick<Props, 'busy' |
 }
 
 function tierAction(membership: Membership | null, tier: MembershipTier) {
+  if (canRenew(membership, tier)) return 'Renew'
   if (membership?.status === 'ACTIVE' && membership.rank === tier.rank) return 'Current plan'
   if (!canActivate(membership, tier)) return 'Included in your plan'
   return membership?.status === 'ACTIVE' ? 'Upgrade' : 'Activate'
@@ -147,7 +161,7 @@ export function MembershipCard({ membership, tiers, tiersError, onRetryTiers, bu
   }
 
   // Closes even on failure so the dialog doesn't cover the page's error banner. A paid tier
-  // navigates to the payment page on success, so closing then is harmless.
+  // moves on to the payment finish page on success, so closing then is harmless.
   async function confirm() {
     if (!pending) return
     await onActivate(pending)
@@ -155,11 +169,20 @@ export function MembershipCard({ membership, tiers, tiersError, onRetryTiers, bu
   }
 
   const paid = pending ? requiresPayment(pending) : false
+  const renewal = pending ? canRenew(membership, pending) : false
+  const currentTier = membership && tiers?.find((tier) => canRenew(membership, tier))
+  // A month on top of the current end date, as the backend extends it
+  const renewedUntil = renewal && membership?.expiresAt ? addMonth(membership.expiresAt) : null
 
   return (
     <div className="grid gap-4">
       {membership ? (
-        <CurrentMembership membership={membership} busy={busy} onSuspend={onSuspend} />
+        <CurrentMembership
+          membership={membership}
+          busy={busy}
+          onSuspend={onSuspend}
+          onRenew={currentTier ? () => choose(currentTier) : undefined}
+        />
       ) : (
         <Card>
           <CardHeader>
@@ -212,7 +235,7 @@ export function MembershipCard({ membership, tiers, tiersError, onRetryTiers, bu
                       </div>
                       <Button
                         variant={action === 'Upgrade' || action === 'Activate' ? 'default' : 'outline'}
-                        disabled={busy || !canActivate(membership, tier)}
+                        disabled={busy || !(canActivate(membership, tier) || canRenew(membership, tier))}
                         onClick={() => choose(tier)}
                       >
                         {action}
@@ -225,17 +248,19 @@ export function MembershipCard({ membership, tiers, tiersError, onRetryTiers, bu
           </ul>
         )}
         <p className="text-sm text-muted-foreground">
-          Plans run for one month from activation. Paid plans activate once your payment is confirmed. Upgrading ends your
-          current plan; downgrades aren't possible while a plan is active.
+          Plans run for one month from activation. Paid plans activate once your payment is confirmed. Renewing adds a month
+          to your current plan; upgrading ends it and starts the new plan. Downgrades aren't possible while a plan is active.
         </p>
       </section>
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Activate {pending && titleCase(pending.name)}?</AlertDialogTitle>
+            <AlertDialogTitle>{renewal ? 'Renew' : 'Activate'} {pending && titleCase(pending.name)}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {pending && paid
+              {pending && renewal
+                ? `You'll pay ${formatPrice(pending.monthlyPrice)} on the payment page to add one month to your plan${renewedUntil ? `, so it runs until ${formatDate(renewedUntil)}` : ''}. Your current plan stays active meanwhile.`
+                : pending && paid
                 ? `You'll pay ${formatPrice(pending.monthlyPrice)} for one month on the payment page. The plan activates once the payment is confirmed${membership?.status === 'ACTIVE' ? `, replacing your ${titleCase(membership.tierName)} plan` : ''}.`
                 : `The plan starts now and runs for one month${membership?.status === 'ACTIVE' ? `, replacing your ${titleCase(membership.tierName)} plan` : ''}.`}
             </AlertDialogDescription>

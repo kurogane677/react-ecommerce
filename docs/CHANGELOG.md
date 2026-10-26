@@ -6,12 +6,49 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ## [Unreleased] - 2026-10-26
 
+### Added
+
+- **Cart** terintegrasi dengan backend (`/api/cart`): tombol "Add to cart" di setiap produk
+  (tamu diarahkan ke login lalu kembali ke halaman yang sama), ikon cart dengan jumlah item di
+  header, dan halaman `/cart` (ubah jumlah, hapus item, kosongkan cart, peringatan stok kurang).
+- **Checkout** (`/checkout`): pilih alamat pengiriman atau tambah alamat baru langsung di halaman,
+  lalu "Place order and pay" membuat order (`POST /api/Checkout` dengan `Idempotency-Key`) dan
+  membuka pembayaran Midtrans (`POST /api/orders/{id}/payments`). Bila pembayaran gagal dibuka,
+  order tidak dibuat ulang; tombol berubah menjadi "Try payment again".
+- **Halaman `/payment/finish`** untuk semua pembayaran Midtrans (order dan membership, karena
+  Midtrans hanya punya satu finish URL). Untuk order: menampilkan status dari
+  `GET /api/orders/{id}/payments` dan tombol "Continue payment" / "Pay again".
+- Kontrak di `docs/specs/cart-checkout.md`.
+- **Perpanjangan membership** (backend PR #63): tombol "Renew" di kartu plan aktif dan di tier yang
+  sedang aktif memanggil `POST /user/membership/recurring`; dialog menyebut tanggal berakhir yang
+  baru (+1 bulan). Halaman finish menunggu sampai `expiresAt` benar-benar bertambah, bukan hanya
+  status ACTIVE.
+- Halaman `/payment/finish` melaporkan kepulangan dari Midtrans ke `GET /api/payments/callback`
+  (sekali, error diabaikan).
+
 ### Changed
+
+- Halaman login kini mengembalikan pengguna ke URL lengkap beserta query-nya (misalnya
+  `/payment/finish?order_id=…`).
 
 - **Pembayaran membership memakai backend asli**: tier berbayar kini memanggil
   `POST /user/membership/pay` dan diarahkan ke halaman Midtrans Snap (sandbox). Kontrak di
   `docs/specs/membership-payment.md` diperbarui sesuai implementasi backend (`paymentId`,
   status `PENDING`/`PAID`/`CANCELLED`).
+- Pesan error kini membaca `data.message` bila backend membungkus error 4xx sebagai
+  `success: true` (terjadi di `/user/membership/recurring`).
+- **Midtrans dibuka di tab baru** untuk order maupun membership. Halaman asal pindah ke
+  `/payment/finish?order_id=…` ("Finish paying in the new tab") dan menunggu status pembayaran:
+  - polling tiap 5 detik hingga 10 menit, dan langsung cek ulang saat tab kembali aktif;
+  - tombol "Open payment page again" tersedia di halaman tunggu;
+  - begitu Midtrans mengarahkan tab pembayaran ke finish URL, status yang dilaporkannya
+    (pending/cancel/expire/…) diteruskan ke tab yang menunggu lewat `BroadcastChannel`;
+  - bila browser memblokir tab baru, alurnya kembali ke redirect di tab yang sama.
+- Data pembayaran yang sedang berjalan (`membership-checkout`, `order-checkout`) kini disimpan
+  di `localStorage` agar tab Midtrans juga bisa membacanya. Data order dihapus begitu order
+  berstatus PAID/CANCELLED.
+- `GET /api/payments/callback` hanya dipanggil bila URL berisi `transaction_status`, yaitu saat
+  benar-benar kembali dari Midtrans.
 
 ### Removed
 
@@ -19,12 +56,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ### Known limitations (backend)
 
-- Dashboard Midtrans hanya punya satu Payment Notification URL, sedangkan order dan membership
-  memakai webhook berbeda dan Snap request tidak mengirim header override. Salah satunya tidak
-  akan pernah dipanggil Midtrans.
+- Webhook order dan membership sudah disatukan di `/api/payments/midtrans/webhook` (backend PR #63);
+  Payment Notification URL di dashboard Midtrans cukup diarahkan ke sana.
+- `/user/membership/recurring` menjawab 400 dengan `success: true` dan tidak dibatasi untuk perpanjangan.
 - `POST /user/membership` masih bisa mengaktifkan tier berbayar tanpa bayar.
-- Finish URL harus diatur di dashboard Midtrans; di lokal webhook tidak bisa dijangkau Midtrans,
-  jadi membership tetap pending setelah bayar di sandbox.
+- Finish URL harus diatur di dashboard Midtrans ke `/payment/finish`; di lokal webhook tidak bisa
+  dijangkau Midtrans, jadi order dan membership tetap pending setelah bayar di sandbox.
+- Tidak ada endpoint daftar/detail order: riwayat order belum bisa ditampilkan, dan order yang
+  belum dibayar tidak bisa dibuka lagi setelah tab ditutup.
+- Checkout langsung mengurangi stok; stok baru kembali lewat webhook (expire/cancel).
 
 ## [Unreleased] - 2026-10-25
 

@@ -4,10 +4,12 @@ import { StorefrontLayout } from '@/components/layout/StorefrontLayout'
 import { GuestOnly, RequireAuth, RequireRole } from '@/features/auth/components/RouteGuards'
 import AdminCatalogPage from '@/pages/AdminCatalogPage'
 import AdminRolesPage from '@/pages/AdminRolesPage'
+import CartPage from '@/pages/CartPage'
 import CatalogPage from '@/pages/CatalogPage'
+import CheckoutPage from '@/pages/CheckoutPage'
 import DashboardPage from '@/pages/DashboardPage'
 import LoginPage from '@/pages/LoginPage'
-import MembershipPaymentFinishPage from '@/pages/MembershipPaymentFinishPage'
+import PaymentFinishPage from '@/pages/PaymentFinishPage'
 import RegisterPage from '@/pages/RegisterPage'
 
 function App() {
@@ -20,8 +22,8 @@ function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AdminLayout />}>
           <Route path="/" element={<DashboardPage />} />
-          {/* Midtrans redirects here after payment (finish URL) */}
-          <Route path="/membership/payment/finish" element={<MembershipPaymentFinishPage />} />
+          {/* Older membership finish URL; Midtrans should now point to /payment/finish */}
+          <Route path="/membership/payment/finish" element={<PaymentFinishPage />} />
           <Route element={<RequireRole roles={['SELLER', 'ADMIN']} />}>
             <Route path="/admin/catalog" element={<AdminCatalogPage />} />
           </Route>
@@ -32,6 +34,12 @@ function App() {
       </Route>
       <Route element={<StorefrontLayout />}>
         <Route path="/catalog" element={<CatalogPage />} />
+        <Route element={<RequireAuth />}>
+          <Route path="/cart" element={<CartPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
+          {/* The Midtrans finish URL for every payment, orders and memberships alike */}
+          <Route path="/payment/finish" element={<PaymentFinishPage />} />
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

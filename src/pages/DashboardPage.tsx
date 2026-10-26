@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { CalendarIcon, CrownIcon, LogOutIcon, MailCheckIcon, MapPinIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,8 +15,9 @@ import { pendingCheckout } from '@/features/membership/checkout'
 import { MembershipCard } from '@/features/membership/components/MembershipCard'
 import { membershipPaymentService } from '@/features/membership/paymentService'
 import { membershipService } from '@/features/membership/service'
-import { requiresPayment, type Membership, type MembershipTier } from '@/features/membership/types'
+import { canRenew, requiresPayment, type Membership, type MembershipTier } from '@/features/membership/types'
 import { errorMessage } from '@/lib/errorMessage'
+import { openPaymentTab } from '@/services/paymentTab'
 
 function StatCard({ title, value, icon: Icon }: { title: string; value: string; icon: LucideIcon }) {
   return (
@@ -47,6 +48,7 @@ function DashboardSkeleton() {
 
 export default function DashboardPage() {
   const { logout, logoutAll, endSession } = useAuth()
+  const navigate = useNavigate()
   const [profile, setProfile] = useState<DashboardProfile | null>(null)
   const [addresses, setAddresses] = useState<Address[]>([])
   const [membership, setMembership] = useState<Membership | null>(null)
@@ -136,19 +138,38 @@ export default function DashboardPage() {
   const changePassword = (payload: ChangePasswordPayload) =>
     mutate(() => dashboardService.changePassword(payload))
 
-  // Paid tiers: the backend creates the payment and activates the membership from the payment
-  // webhook, so the browser only redirects. Free tiers activate directly.
-  const activateMembership = (tier: MembershipTier) =>
-    mutate(async () => {
-      if (!requiresPayment(tier)) {
+  // Paid tiers: the backend creates the payment and activates (or, for the active tier, extends)
+  // the membership from the payment webhook, so Midtrans opens in a new tab while the finish page
+  // waits here. Free tiers activate directly.
+  const activateMembership = (tier: MembershipTier) => {
+    // Opened before any await, or the browser blocks it
+    const tab = requiresPayment(tier) ? openPaymentTab() : null
+    return mutate(async () => {
+      if (!tab) {
         setMembership(await membershipService.activate(tier.id))
         return
       }
-      const payment = await membershipPaymentService.createPayment(tier.id)
-      if (!payment.redirectUrl) throw new Error("The payment page couldn't be opened. Please try again.")
-      pendingCheckout.set({ paymentId: payment.paymentId, tierName: tier.name, rank: tier.rank })
-      window.location.assign(payment.redirectUrl)
+      try {
+        const renewal = canRenew(membership, tier)
+        const payment = renewal
+          ? await membershipPaymentService.renew(tier.id)
+          : await membershipPaymentService.createPayment(tier.id)
+        if (!payment.redirectUrl) throw new Error("The payment page couldn't be opened. Please try again.")
+        pendingCheckout.set({
+          paymentId: payment.paymentId,
+          tierName: tier.name,
+          rank: tier.rank,
+          redirectUrl: payment.redirectUrl,
+          ...(renewal && membership?.expiresAt && { renewedFrom: membership.expiresAt }),
+        })
+        if (tab.open(payment.redirectUrl)) navigate(`/payment/finish?order_id=${payment.paymentId}`)
+        else window.location.assign(payment.redirectUrl)
+      } catch (err) {
+        tab.close()
+        throw err
+      }
     })
+  }
 
   // Refetched because suspend answers 204 without the updated membership
   const suspendMembership = () =>
