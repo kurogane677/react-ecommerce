@@ -1,23 +1,16 @@
 import { api, MOCK_API_ENABLED } from './api'
 
-// Query strings already reported, so StrictMode's double effects and remounts send it once
-const reported = new Set<string>()
-
-// GET /payments/callback (docs/specs/user-membership-payment.md) tells the backend the browser came
-// back from Midtrans. It changes no state (the webhook is the source of truth), so it's
-// fire-and-forget and failures are ignored. A finish page without transaction_status is the page
-// waiting for the payment tab, not a return from Midtrans, so it isn't reported.
-export function reportPaymentReturn(searchParams: URLSearchParams) {
-  const orderId = searchParams.get('order_id')
-  const transactionStatus = searchParams.get('transaction_status')
-  if (MOCK_API_ENABLED || !orderId || !transactionStatus) return
-  const params = {
-    order_id: orderId,
-    status_code: searchParams.get('status_code') ?? undefined,
-    transaction_status: transactionStatus,
+// GET /payments/callback?order_id=… makes the backend look the transaction up with Midtrans
+// (Status API) and apply that answer the same way as the signed webhook. The finish page calls it
+// on every poll, so payments settle even when the webhook can't reach the backend (local
+// development). Whatever the redirect's query string says is not sent: the backend ignores it.
+// Resolves to Midtrans' transaction_status, or null when there's none yet or the check failed.
+export async function refreshPaymentStatus(orderId: string): Promise<string | null> {
+  if (MOCK_API_ENABLED) return null
+  try {
+    const { data } = await api.get<{ data?: { transactionStatus?: string | null } }>('/payments/callback', { params: { order_id: orderId } })
+    return data.data?.transactionStatus ?? null
+  } catch {
+    return null
   }
-  const key = JSON.stringify(params)
-  if (reported.has(key)) return
-  reported.add(key)
-  api.get('/payments/callback', { params }).catch(() => {})
 }

@@ -1,10 +1,22 @@
 import { api, MOCK_API_ENABLED, unwrap, type ApiResponse } from '@/services/api'
-import { toProduct, type Category, type Page, type Pagination, type Product, type ProductPayload, type ProductQuery, type ProductResponse } from './types'
+import {
+  sortImages,
+  toProduct,
+  type Category,
+  type CategoryPayload,
+  type Page,
+  type Pagination,
+  type Product,
+  type ProductImage,
+  type ProductPayload,
+  type ProductQuery,
+  type ProductResponse,
+} from './types'
 
 // Reads are anonymous, so they work in every mode. Writes need a real SELLER/ADMIN session: with
 // the mock API on, the mock token would get a 401 and end the session, so they're refused up front.
 function requireRealSession() {
-  if (MOCK_API_ENABLED) throw new Error('Managing products needs the real backend. Set VITE_USE_MOCK_API=false and log in again.')
+  if (MOCK_API_ENABLED) throw new Error('Managing the catalog needs the real backend. Set VITE_USE_MOCK_API=false and log in again.')
 }
 
 // Drops empty values so the query string only carries active filters
@@ -21,6 +33,24 @@ export const catalogService = {
   async getCategories(): Promise<Category[]> {
     return unwrap<Category[]>(await api.get('/categories'))
   },
+  // Category writes are ADMIN only. Names are unique, compared case-insensitively.
+  async createCategory(payload: CategoryPayload): Promise<Category> {
+    requireRealSession()
+    return unwrap<Category>(await api.post('/categories', payload))
+  },
+  async updateCategory(id: string, payload: CategoryPayload): Promise<Category> {
+    requireRealSession()
+    return unwrap<Category>(await api.put(`/categories/${id}`, payload))
+  },
+  // Soft delete. The backend doesn't check for subcategories or products, so callers do.
+  async deleteCategory(id: string): Promise<void> {
+    requireRealSession()
+    await api.delete(`/categories/${id}`)
+  },
+  // Active products directly in this category (not its children); inactive ones aren't listed
+  async countProducts(categoryId: string): Promise<number> {
+    return (await this.getProducts({ categoryId, limit: 1 })).pagination.total
+  },
   // The key makes a retried or double-submitted create return the same product instead of a copy
   async createProduct(payload: ProductPayload, idempotencyKey: string): Promise<Product> {
     requireRealSession()
@@ -36,5 +66,27 @@ export const catalogService = {
   async deleteProduct(id: string): Promise<void> {
     requireRealSession()
     await api.delete(`/products/${id}`)
+  },
+
+  // Images (ProductImagesController). Reads are anonymous; writes need the product's seller or an admin.
+  async getImages(productId: string): Promise<ProductImage[]> {
+    return sortImages(unwrap<ProductImage[]>(await api.get(`/products/${productId}/images`)))
+  },
+  // Multipart; the backend stores it as WebP in object storage. The first image becomes primary.
+  async uploadImage(productId: string, file: File): Promise<ProductImage> {
+    requireRealSession()
+    const form = new FormData()
+    form.append('file', file)
+    return unwrap<ProductImage>(await api.post(`/products/${productId}/images/upload`, form))
+  },
+  // Unsets the previous primary image
+  async setPrimaryImage(productId: string, imageId: string): Promise<void> {
+    requireRealSession()
+    await api.put(`/products/${productId}/images/${imageId}`, { isPrimary: true })
+  },
+  // Also deletes the stored file; a deleted primary passes to the next image
+  async deleteImage(productId: string, imageId: string): Promise<void> {
+    requireRealSession()
+    await api.delete(`/products/${productId}/images/${imageId}`)
   },
 }

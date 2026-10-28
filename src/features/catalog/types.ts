@@ -63,8 +63,14 @@ export interface Product {
   // Free-form JSON on the backend; seeded data uses color, material and weightKg
   attributes: Record<string, unknown>
   attributesJson: string | null
+  // Sorted by sortOrder; imageUrl is the primary one (or the first)
+  images: ProductImage[]
   imageUrl: string | null
 }
+
+export type ProductImage = ProductImageResponse
+
+export const sortImages = (images: ProductImage[]) => [...images].sort((a, b) => a.sortOrder - b.sortOrder)
 
 // Create/update body (CreateProductRequest/UpdateProductRequest). A blank SKU on create makes
 // the backend generate one; isActive is only accepted on update.
@@ -89,7 +95,7 @@ function parseAttributes(json: string | null): Record<string, unknown> {
 }
 
 export function toProduct(response: ProductResponse): Product {
-  const images = [...(response.images ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)
+  const images = sortImages(response.images ?? [])
   return {
     id: response.id,
     categoryId: response.categoryId,
@@ -101,6 +107,7 @@ export function toProduct(response: ProductResponse): Product {
     isActive: response.isActive,
     attributes: parseAttributes(response.attributesJson),
     attributesJson: response.attributesJson,
+    images,
     imageUrl: (images.find((image) => image.isPrimary) ?? images[0])?.url ?? null,
   }
 }
@@ -160,3 +167,45 @@ export const categoryOptions = (categories: Category[]) =>
   categories
     .map((category) => ({ value: category.id, label: categoryLabel(categories, category.id) }))
     .sort((a, b) => a.label.localeCompare(b.label))
+
+// Create/update body (CreateCategoryRequest/UpdateCategoryRequest)
+export interface CategoryPayload {
+  name: string
+  parentId: string | null
+}
+
+// The category itself and everything nested under it: none of them can become its parent
+export function categoryWithDescendants(categories: Category[], id: string) {
+  const ids = new Set([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const category of categories) {
+      if (category.parentId && ids.has(category.parentId) && !ids.has(category.id)) {
+        ids.add(category.id)
+        grew = true
+      }
+    }
+  }
+  return ids
+}
+
+// Depth-first, siblings by name, for an indented list. Categories whose parent is missing
+// (e.g. deleted) show at the top level.
+export function categoryTree(categories: Category[]) {
+  const ids = new Set(categories.map((category) => category.id))
+  const children = new Map<string | null, Category[]>()
+  for (const category of categories) {
+    const parent = category.parentId && ids.has(category.parentId) ? category.parentId : null
+    children.set(parent, [...(children.get(parent) ?? []), category])
+  }
+  const rows: { category: Category; depth: number; childCount: number }[] = []
+  const visit = (parent: string | null, depth: number) => {
+    for (const category of [...(children.get(parent) ?? [])].sort((a, b) => a.name.localeCompare(b.name))) {
+      rows.push({ category, depth, childCount: children.get(category.id)?.length ?? 0 })
+      visit(category.id, depth + 1)
+    }
+  }
+  visit(null, 0)
+  return rows
+}

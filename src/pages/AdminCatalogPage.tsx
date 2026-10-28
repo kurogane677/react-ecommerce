@@ -20,7 +20,7 @@ import { ProductTable } from '@/features/catalog/components/ProductTable'
 import { formatNumber } from '@/features/catalog/format'
 import { useCategories, useProducts } from '@/features/catalog/hooks'
 import { catalogService } from '@/features/catalog/service'
-import type { Product, ProductPayload } from '@/features/catalog/types'
+import type { Product, ProductImage, ProductPayload } from '@/features/catalog/types'
 import { errorMessage } from '@/lib/errorMessage'
 import { cn } from 'cn'
 
@@ -93,16 +93,38 @@ export default function AdminCatalogPage() {
     }
   }
 
-  // Refetched afterwards: the server decides order (by name) and drops deactivated products
-  async function saveProduct(payload: ProductPayload, idempotencyKey: string) {
+  // Refetched afterwards: the server decides order (by name) and drops deactivated products.
+  // A new product's images upload one by one after it's created; if one fails the product is
+  // already saved, so the dialog switches to editing it, where images can be added again.
+  async function saveProduct(payload: ProductPayload, idempotencyKey: string, newImages: File[]) {
     const target = editing
     const ok = await mutate(async () => {
-      if (target) await catalogService.updateProduct(target.id, payload)
-      else await catalogService.createProduct(payload, idempotencyKey)
+      if (target) {
+        await catalogService.updateProduct(target.id, payload)
+        reload()
+        return
+      }
+      const created = await catalogService.createProduct(payload, idempotencyKey)
       reload()
+      const uploaded: ProductImage[] = []
+      for (const file of newImages) {
+        try {
+          uploaded.push(await catalogService.uploadImage(created.id, file))
+        } catch (err) {
+          setEditing({ ...created, images: [...created.images, ...uploaded] })
+          reload()
+          throw new Error(`The product was added, but ${file.name} couldn't be uploaded (${errorMessage(err).replace(/\.$/, '')}). Add the missing images below.`, { cause: err })
+        }
+      }
+      if (uploaded.length) reload()
     })
     if (ok) setEditing(undefined)
     return ok
+  }
+
+  function openEditor(product: Product | null) {
+    setError(null)
+    setEditing(product)
   }
 
   async function confirmDelete() {
@@ -130,7 +152,7 @@ export default function AdminCatalogPage() {
           <h1 className="text-xl font-semibold tracking-tight">Catalog</h1>
           <p className="text-sm text-muted-foreground">Manage products, pricing and inventory levels.</p>
         </div>
-        <Button className="h-9 px-3" onClick={() => setEditing(null)} disabled={categories === null}>
+        <Button className="h-9 px-3" onClick={() => openEditor(null)} disabled={categories === null}>
           <PlusIcon data-icon="inline-start" /> Add product
         </Button>
       </header>
@@ -174,7 +196,7 @@ export default function AdminCatalogPage() {
                 products={products}
                 categories={categories ?? []}
                 busy={busy}
-                onEdit={setEditing}
+                onEdit={openEditor}
                 onDelete={setDeleting}
               />
             </div>
@@ -200,8 +222,13 @@ export default function AdminCatalogPage() {
         product={editing}
         categories={categories ?? []}
         busy={busy}
+        error={editing !== undefined ? error : null}
         onSubmit={saveProduct}
-        onClose={() => setEditing(undefined)}
+        onImagesChange={reload}
+        onClose={() => {
+          setEditing(undefined)
+          setError(null)
+        }}
       />
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>

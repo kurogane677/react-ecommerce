@@ -57,9 +57,14 @@ function addMonth(iso: string) {
   return date.toISOString()
 }
 
+const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate())
+
+// Calendar days from today to the end date shown, both in local time. Rounding the time left up
+// would count a partial day as a whole one. Math.round absorbs DST shifts of an hour.
 function daysLeft(expiresAt: string | null) {
   if (!expiresAt) return null
-  return Math.max(0, Math.ceil((Date.parse(expiresAt) - Date.now()) / 86_400_000))
+  const days = (startOfDay(new Date(expiresAt)).getTime() - startOfDay(new Date()).getTime()) / 86_400_000
+  return Math.max(0, Math.round(days))
 }
 
 export function MembershipStatusBadge({ status }: { status: MembershipStatus }) {
@@ -126,7 +131,9 @@ function CurrentMembership({ membership, busy, onSuspend, onRenew }: Pick<Props,
             <dt className="text-muted-foreground">{{ ACTIVE: 'Ends', EXPIRED: 'Ended', SUSPENDED: 'Period end' }[membership.status]}</dt>
             <dd>
               {membership.expiresAt ? formatDate(membership.expiresAt) : '—'}
-              {remaining !== null && <span className="text-muted-foreground"> · {remaining} {remaining === 1 ? 'day' : 'days'} left</span>}
+              {remaining !== null && (
+                <span className="text-muted-foreground"> · {remaining === 0 ? 'ends today' : `${remaining} ${remaining === 1 ? 'day' : 'days'} left`}</span>
+              )}
             </dd>
           </div>
           <div className="grid gap-1">

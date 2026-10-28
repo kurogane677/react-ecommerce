@@ -23,3 +23,12 @@ export const productSchema = z.object({
 })
 
 export type ProductFormData = z.infer<typeof productSchema>
+
+// Limits mirror CreateCategoryRequest/UpdateCategoryRequest
+export const categorySchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name is too long'),
+  // '' = top-level category
+  parentId: z.string(),
+})
+
+export type CategoryFormData = z.infer<typeof categorySchema>

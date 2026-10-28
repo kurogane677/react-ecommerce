@@ -1,9 +1,19 @@
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ChevronLeftIcon, ChevronRightIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
+import { SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination'
+import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   STOREFRONT_PAGE_SIZE,
@@ -49,41 +59,50 @@ interface FilterChipsProps {
   chips: Chip[]
   onRemove: (patch: Partial<BrowseState>) => void
   onClearAll: () => void
-  className?: string
 }
 
-function FilterChips({ chips, onRemove, onClearAll, className }: FilterChipsProps) {
+function FilterChips({ chips, onRemove, onClearAll }: FilterChipsProps) {
   return (
-    <div className={cn('flex flex-wrap items-center gap-2', className)}>
+    <div className="flex flex-wrap items-center gap-2">
       {chips.map((chip) => (
-        <button
+        <Button
           key={chip.key}
-          type="button"
+          variant="secondary"
+          className="h-8 rounded-full pr-2 pl-3 font-normal"
           onClick={() => onRemove({ ...chip.remove, page: 1 })}
-          className="inline-flex h-7 items-center gap-1.5 rounded-full border bg-card px-3 text-xs transition-colors hover:border-foreground/30"
           aria-label={`Remove filter ${chip.label}`}
         >
-          {chip.label} <XIcon className="size-3 text-muted-foreground" />
-        </button>
+          {chip.label} <XIcon data-icon="inline-end" className="text-muted-foreground" aria-hidden />
+        </Button>
       ))}
-      <Button variant="link" className="h-7 px-1 text-xs" onClick={onClearAll}>Clear All</Button>
+      <Button variant="link" className="h-8 px-1 text-muted-foreground hover:text-foreground" onClick={onClearAll}>Clear all</Button>
     </div>
   )
 }
 
 function GridSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 xl:grid-cols-3">
+    <div className="grid grid-cols-2 gap-3 sm:gap-6 xl:grid-cols-3">
       {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="grid gap-3">
-          <Skeleton className="aspect-[4/5] rounded-lg" />
-          <Skeleton className="h-3 w-20" />
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-4 w-24" />
+        <div key={i} className="grid gap-3 rounded-xl ring-1 ring-border">
+          <Skeleton className="aspect-[4/5] rounded-t-xl rounded-b-none" />
+          <div className="grid gap-2 px-4 pb-4">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="mt-2 h-8 w-full" />
+          </div>
         </div>
       ))}
     </div>
   )
+}
+
+// First, last, and the pages around the current one, with gaps as ellipses
+function pageWindow(current: number, total: number): (number | 'gap')[] {
+  const pages = new Set([1, total, current - 1, current, current + 1].filter((page) => page >= 1 && page <= total))
+  const sorted = [...pages].sort((a, b) => a - b)
+  return sorted.flatMap((page, index) => (index > 0 && page - sorted[index - 1] > 1 ? ['gap' as const, page] : [page]))
 }
 
 export default function CatalogPage() {
@@ -103,7 +122,12 @@ export default function CatalogPage() {
   }
   const clearAll = () => update(emptyBrowseState)
 
-  function goToPage(next: number) {
+  const pageHref = (next: number) => `?${toSearchParams({ ...state, page: next }).toString()}`
+  // Links keep real hrefs (open in a new tab, copy link); a plain click stays in the app
+  function goToPage(event: MouseEvent, next: number) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+    event.preventDefault()
+    if (next < 1 || next > totalPages || next === state.page || loading) return
     setSearchParams((current) => toSearchParams({ ...parseBrowseState(current), page: next }))
     document.getElementById('catalog-results')?.scrollIntoView({ block: 'start' })
   }
@@ -114,117 +138,149 @@ export default function CatalogPage() {
   const totalPages = Math.max(1, page?.pagination.totalPage ?? 1)
   const products = page?.items ?? []
   const firstLoad = loading && !page
+  const sidebarFilterCount = (state.categoryId ? 1 : 0) + (state.minPrice !== null || state.maxPrice !== null ? 1 : 0)
 
   return (
-    <main className="mx-auto grid w-full max-w-7xl gap-10 px-4 pt-8 pb-16 sm:px-6 lg:px-8 lg:pt-10">
-      <header className="grid gap-6 border-b pb-8 lg:grid-cols-[1fr_auto] lg:items-end">
-        <div className="grid gap-4">
-          <nav aria-label="Breadcrumb">
-            <ol className="flex items-center gap-2 text-sm text-muted-foreground">
-              <li><Link to="/" className="transition-colors hover:text-foreground">Home</Link></li>
-              <li aria-hidden>/</li>
-              <li aria-current="page" className="text-foreground">Catalog</li>
-            </ol>
-          </nav>
+    <main className="mx-auto grid w-full max-w-7xl gap-8 px-4 pt-8 pb-20 sm:px-6 lg:gap-10 lg:px-8 lg:pt-12">
+      <header className="grid gap-6">
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink render={<Link to="/" />}>Home</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Shop</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+        <div className="grid gap-6 lg:grid-cols-[1fr_24rem] lg:items-end">
           <div className="grid gap-3">
-            <h1 className="font-serif text-4xl font-normal tracking-tight sm:text-5xl">The Collection</h1>
+            <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">The Collection</h1>
             <p className="max-w-xl text-pretty text-muted-foreground">
               Considered essentials from independent makers — clothing, everyday carry and pieces for the home,
               chosen to be used often and kept for years.
             </p>
           </div>
-          <p className="text-sm font-medium" aria-live="polite">
-            {firstLoad ? 'Loading products…' : filterCount > 0 ? `${pluralize(total)} found` : pluralize(total)}
-          </p>
-        </div>
-        <div className="grid w-full gap-1.5 lg:w-80">
-          <div className="relative">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              aria-label="Search the collection"
-              aria-describedby="catalog-search-hint"
-              placeholder="Search products"
-              className="h-10 bg-card pl-9"
-              value={query}
-              onChange={(event) => update({ q: event.target.value, page: 1 })}
-            />
+          <div className="grid gap-1.5">
+            <div className="relative">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input
+                type="search"
+                aria-label="Search the collection"
+                aria-describedby="catalog-search-hint"
+                placeholder="Search products"
+                className="h-11 rounded-full pl-10 text-base md:text-sm"
+                value={query}
+                onChange={(event) => update({ q: event.target.value, page: 1 })}
+              />
+            </div>
+            {/* The backend searches whole words (full-text) or an exact SKU */}
+            <p id="catalog-search-hint" className="px-4 text-xs text-muted-foreground">Matches whole words or an exact SKU.</p>
           </div>
-          {/* The backend searches whole words (full-text) or an exact SKU */}
-          <p id="catalog-search-hint" className="text-xs text-muted-foreground">Matches whole words or an exact SKU.</p>
         </div>
       </header>
 
-      <div className="grid gap-8 lg:grid-cols-[15rem_1fr] lg:gap-12">
+      <div className="grid gap-8 border-t pt-8 lg:grid-cols-[14rem_1fr] lg:gap-12">
         <aside aria-label="Filters" className="hidden lg:block">
-          <div className="sticky top-6">
+          <div className="sticky top-24">
             <BrowseFilters categories={categories} state={state} onChange={update} />
           </div>
         </aside>
 
-        <section id="catalog-results" aria-label="Products" className="grid scroll-mt-6 content-start gap-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="outline" className="h-9 bg-card lg:hidden" onClick={() => setFiltersOpen(true)}>
-              <SlidersHorizontalIcon data-icon="inline-start" /> Filters{filterCount > 0 && ` (${filterCount})`}
+        <section id="catalog-results" aria-label="Products" className="grid scroll-mt-24 content-start gap-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              {firstLoad ? 'Loading products…' : filterCount > 0 ? `${pluralize(total)} found` : pluralize(total)}
+            </p>
+            <Button variant="outline" className="h-9 rounded-full px-4 lg:hidden" onClick={() => setFiltersOpen(true)}>
+              <SlidersHorizontalIcon data-icon="inline-start" aria-hidden /> Filters
+              {sidebarFilterCount > 0 && (
+                <span className="grid size-5 place-items-center rounded-full bg-primary text-[0.65rem] text-primary-foreground tabular-nums">{sidebarFilterCount}</span>
+              )}
             </Button>
-            {chips.length > 0 && <FilterChips chips={chips} onRemove={update} onClearAll={clearAll} />}
           </div>
+          {chips.length > 0 && <FilterChips chips={chips} onRemove={update} onClearAll={clearAll} />}
 
           {error ? (
-            <div className="grid justify-items-start gap-3 rounded-lg border border-destructive/30 bg-card p-6">
+            <div className="grid justify-items-start gap-3 rounded-xl p-6 ring-1 ring-destructive/30">
               <p className="text-destructive">{error}</p>
               <Button variant="outline" onClick={() => setReloadKey((key) => key + 1)}>Try again</Button>
             </div>
           ) : firstLoad ? (
             <GridSkeleton />
           ) : products.length === 0 ? (
-            <div className="grid justify-items-center gap-3 rounded-lg border border-dashed bg-card px-6 py-20 text-center">
-              <p className="font-serif text-2xl">Nothing matches just yet</p>
+            <div className="grid justify-items-center gap-3 rounded-xl border border-dashed px-6 py-20 text-center">
+              <p className="text-xl font-semibold tracking-tight">Nothing matches just yet</p>
               <p className="max-w-sm text-sm text-muted-foreground">
                 Try a whole word, an exact SKU, or remove a filter to see more of the collection.
               </p>
-              {filterCount > 0 && <Button variant="outline" onClick={clearAll}>Clear All</Button>}
+              {filterCount > 0 && <Button variant="outline" className="mt-2 h-9 rounded-full px-4" onClick={clearAll}>Clear all filters</Button>}
             </div>
           ) : (
             <>
               <div
                 aria-busy={loading}
-                className={cn('grid grid-cols-2 gap-x-4 gap-y-10 transition-opacity sm:gap-x-6 xl:grid-cols-3', loading && 'opacity-60')}
+                className={cn('grid grid-cols-2 gap-3 transition-opacity sm:gap-6 xl:grid-cols-3', loading && 'opacity-60')}
               >
                 {products.map((product) => (
                   <ProductCard key={product.id} product={product} categoryName={categoryLabel(categories ?? [], product.categoryId)} />
                 ))}
               </div>
               {totalPages > 1 && (
-                <nav aria-label="Pagination" className="flex items-center justify-between gap-3 border-t pt-6">
-                  <Button variant="outline" className="h-9 bg-card" disabled={state.page <= 1 || loading} onClick={() => goToPage(state.page - 1)}>
-                    <ChevronLeftIcon data-icon="inline-start" /> Previous
-                  </Button>
-                  <span className="text-sm text-muted-foreground tabular-nums">Page {state.page} of {totalPages}</span>
-                  <Button variant="outline" className="h-9 bg-card" disabled={state.page >= totalPages || loading} onClick={() => goToPage(state.page + 1)}>
-                    Next <ChevronRightIcon data-icon="inline-end" />
-                  </Button>
-                </nav>
+                <Pagination className="border-t pt-6">
+                  <PaginationContent>
+                    <PaginationItem>
+                      <PaginationPrevious
+                        href={pageHref(Math.max(1, state.page - 1))}
+                        aria-disabled={state.page <= 1}
+                        className={cn(state.page <= 1 && 'pointer-events-none opacity-50')}
+                        onClick={(event) => goToPage(event, state.page - 1)}
+                      />
+                    </PaginationItem>
+                    {pageWindow(state.page, totalPages).map((entry, index) =>
+                      entry === 'gap' ? (
+                        <PaginationItem key={`gap-${index}`}><PaginationEllipsis /></PaginationItem>
+                      ) : (
+                        <PaginationItem key={entry}>
+                          <PaginationLink href={pageHref(entry)} isActive={entry === state.page} onClick={(event) => goToPage(event, entry)}>
+                            {entry}
+                          </PaginationLink>
+                        </PaginationItem>
+                      ),
+                    )}
+                    <PaginationItem>
+                      <PaginationNext
+                        href={pageHref(Math.min(totalPages, state.page + 1))}
+                        aria-disabled={state.page >= totalPages}
+                        className={cn(state.page >= totalPages && 'pointer-events-none opacity-50')}
+                        onClick={(event) => goToPage(event, state.page + 1)}
+                      />
+                    </PaginationItem>
+                  </PaginationContent>
+                </Pagination>
               )}
             </>
           )}
         </section>
       </div>
 
-      <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
-        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Filters</DialogTitle>
-          </DialogHeader>
-          <BrowseFilters categories={categories} state={state} onChange={update} />
-          <DialogFooter className="sticky -bottom-4 flex-row bg-popover">
-            <Button variant="outline" className="flex-1 sm:flex-none" onClick={clearAll} disabled={filterCount === 0}>Clear All</Button>
-            <Button className="flex-1 sm:flex-none" onClick={() => setFiltersOpen(false)}>
+      <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <SheetContent side="left" className="w-[min(22rem,100vw)] gap-0">
+          <SheetHeader className="border-b">
+            <SheetTitle>Filters</SheetTitle>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto p-4">
+            <BrowseFilters categories={categories} state={state} onChange={update} />
+          </div>
+          <SheetFooter className="flex-row border-t">
+            <Button variant="outline" className="h-10 flex-1" onClick={clearAll} disabled={filterCount === 0}>Clear all</Button>
+            <Button className="h-10 flex-1" onClick={() => setFiltersOpen(false)}>
               {loading ? 'Show results' : `Show ${pluralize(total)}`}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </main>
   )
 }

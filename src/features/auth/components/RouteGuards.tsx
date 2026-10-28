@@ -29,9 +29,9 @@ export function RequireRole({ roles }: { roles: Role[] }) {
     <main className="grid min-h-[60svh] place-items-center px-4 text-center">
       <div className="grid max-w-sm justify-items-center gap-3">
         <ShieldAlertIcon className="size-8 text-muted-foreground" />
-        <h1 className="text-lg font-semibold">You don't have access to this page</h1>
+        <h1 className="text-lg font-semibold">Page not found!</h1>
         <p className="text-sm text-muted-foreground">
-          It requires the {roles.join(' or ')} role. Ask an administrator if you need access.
+          Page you looking for not found, please ask administrator for more details
         </p>
         <Link to="/" className="text-sm font-medium underline-offset-4 hover:underline">Back to your account</Link>
       </div>

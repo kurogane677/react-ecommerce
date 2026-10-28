@@ -6,8 +6,67 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ## [Unreleased] - 2026-10-26
 
+### Changed
+
+- **Redesign storefront**: monokrom dan dominan putih (hitam, putih, dan abu-abu netral; satu font
+  sans Geist, tanpa serif). Token warnanya ada di kelas `.theme-storefront` (`src/index.css`),
+  yang dipasang `StorefrontLayout` di `<body>` supaya dialog, sheet, dan menu ikut; halaman admin
+  tidak berubah.
+  - Header sticky: wordmark, navigasi tengah dengan garis aktif, menu akun (dropdown) dan ikon
+    cart; di mobile menu pindah ke sheet dari kiri.
+  - Katalog: breadcrumb, pencarian berbentuk pill, filter kategori pakai radio group shadcn,
+    preset harga berupa tombol pill, filter mobile dalam sheet, kartu produk pakai `Card` +
+    `Badge`, dan pagination bernomor yang tetap punya URL (`?page=`).
+  - Cart, checkout, dan orders disesuaikan: judul sans tebal, ringkasan order di panel abu-abu,
+    tombol utama berbentuk pill, pilihan alamat checkout pakai radio group shadcn.
+  - Komponen shadcn baru: `sheet`, `breadcrumb`, `radio-group`, `pagination`. `components.json`
+    ditambah `aliases.utils: "cn"` karena CLI shadcn menolak config tanpa alias itu.
+
+### Fixed
+
+- "Days left" pada plan membership kini dihitung sebagai selisih hari kalender (waktu lokal)
+  antara hari ini dan tanggal berakhir yang ditampilkan; sebelumnya sisa waktu dibulatkan ke atas
+  sehingga bisa lebih satu hari. Plan yang berakhir hari ini menampilkan "ends today".
+- Di tampilan mobile, ikon cart (dan menu akun) di header storefront jatuh ke kolom tengah karena
+  navigasi tengah disembunyikan; sekarang selalu di ujung kanan.
+- Thumbnail produk di halaman Cart tidak tampil karena respons `/cart` tidak membawa gambar.
+  Sekarang gambar utama tiap produk diambil dari `GET /products/{id}/images` (satu per satu
+  karena rate limit, di-cache per sesi; `features/cart/thumbnails.ts`), dengan placeholder
+  jika produk tak punya gambar atau gambar gagal dimuat.
+- Tombol outline yang dibuat dari `buttonVariants()` tanpa `cn()` (mis. "View details",
+  "Continue shopping") kehilangan border karena `border-transparent` ikut tertinggal; sekarang
+  dibungkus `cn()`.
+- Teks checkout masih menyebut halaman Midtrans terbuka di tab baru.
+
 ### Added
 
+- **Kelola kategori** (`/admin/categories`, khusus ADMIN): daftar kategori bertingkat, tambah,
+  ubah nama/induk, dan hapus lewat `POST/PUT/DELETE /api/categories`.
+  - Kategori tidak bisa dipindah ke bawah dirinya sendiri atau subkategorinya.
+  - Hapus diblokir bila kategori masih punya subkategori atau produk aktif (dicek lewat
+    `GET /products?categoryId=`). Backend sendiri tidak mengecek ini, padahal produk dengan
+    kategori terhapus tidak bisa disimpan ulang.
+  - Nama kategori yang sudah dihapus tidak bisa dipakai lagi (unique index backend masih
+    menghitung baris yang di-soft-delete).
+- **Report penjualan** (`/admin/reports`, khusus ADMIN; seller belum, karena backend belum punya
+  endpoint report dan seller tidak bisa membaca order). Dihitung di browser dari
+  `GET /orders/all` dan seluruh produk aktif, untuk rentang 7/30/90 hari:
+  - ringkasan: pendapatan dan jumlah order terbayar (dengan perubahan dibanding periode
+    sebelumnya), rata-rata nilai order, order dibuat/menunggu bayar/dibatalkan;
+  - grafik pendapatan harian (tooltip saat hover, plus tampilan tabel);
+  - 5 produk terlaris dan daftar stok menipis (≤ 10).
+  - Order terbayar = status PAID/PROCESSING/SHIPPED/DELIVERED, dikelompokkan menurut tanggal
+    order dibuat; nominal mengikuti `charge.ts`.
+
+- **Daftar order** (backend PR #65):
+  - `/orders` untuk pelanggan: daftar order terbaru, filter status (All / Awaiting payment /
+    Paid / Cancelled), dan tombol "Pay now" untuk order yang belum dibayar;
+  - `/orders/:id`: detail item, alamat pengiriman, status pembayaran, dan "Pay now";
+  - `/admin/orders` (ADMIN): tabel semua order dengan nama dan email pelanggan; klik baris untuk
+    membuka detail;
+  - link "Orders" di header storefront, serta "Orders" dan "My orders" di sidebar admin;
+  - halaman finish pembayaran punya tombol "View order" dan membaca item order dari backend bila
+    tidak tersimpan dari checkout.
 - **Cart** terintegrasi dengan backend (`/api/cart`): tombol "Add to cart" di setiap produk
   (tamu diarahkan ke login lalu kembali ke halaman yang sama), ikon cart dengan jumlah item di
   header, dan halaman `/cart` (ubah jumlah, hapus item, kosongkan cart, peringatan stok kurang).
@@ -25,6 +84,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
   status ACTIVE.
 - Halaman `/payment/finish` melaporkan kepulangan dari Midtrans ke `GET /api/payments/callback`
   (sekali, error diabaikan).
+- **Gambar produk** di dialog tambah/edit produk (`/admin/catalog`), memakai
+  `/api/products/{id}/images`:
+  - tambah produk: pilih beberapa gambar dengan pratinjau; gambar pertama jadi gambar utama.
+    Gambar diunggah satu per satu setelah produk dibuat. Bila ada yang gagal, produk tetap
+    tersimpan dan dialog pindah ke mode edit dengan pesan error;
+  - edit produk: tambah gambar, jadikan gambar utama, dan hapus (dengan konfirmasi). Setiap
+    perubahan langsung tersimpan, dan file di storage ikut dihapus oleh backend;
+  - hanya JPEG/PNG/WebP. Foto di atas 1 MB (batas backend) dikecilkan dulu di browser;
+  - error form produk kini tampil di dalam dialog.
 
 ### Changed
 
@@ -37,24 +105,41 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
   status `PENDING`/`PAID`/`CANCELLED`).
 - Pesan error kini membaca `data.message` bila backend membungkus error 4xx sebagai
   `success: true` (terjadi di `/user/membership/recurring`).
-- **Midtrans dibuka di tab baru** untuk order maupun membership. Halaman asal pindah ke
-  `/payment/finish?order_id=…` ("Finish paying in the new tab") dan menunggu status pembayaran:
-  - polling tiap 5 detik hingga 10 menit, dan langsung cek ulang saat tab kembali aktif;
-  - tombol "Open payment page again" tersedia di halaman tunggu;
-  - begitu Midtrans mengarahkan tab pembayaran ke finish URL, status yang dilaporkannya
-    (pending/cancel/expire/…) diteruskan ke tab yang menunggu lewat `BroadcastChannel`;
-  - bila browser memblokir tab baru, alurnya kembali ke redirect di tab yang sama.
+- Midtrans kembali dibuka di **tab yang sama** untuk order maupun membership (percobaan tab baru
+  dengan halaman tunggu dibatalkan; `services/paymentTab.ts` dihapus). Halaman finish punya
+  tombol "Pay again"/"Continue payment" untuk order, dan "Open payment page again" untuk
+  membership.
 - Data pembayaran yang sedang berjalan (`membership-checkout`, `order-checkout`) kini disimpan
-  di `localStorage` agar tab Midtrans juga bisa membacanya. Data order dihapus begitu order
-  berstatus PAID/CANCELLED.
-- `GET /api/payments/callback` hanya dipanggil bila URL berisi `transaction_status`, yaitu saat
-  benar-benar kembali dari Midtrans.
+  di `localStorage`. Data order dihapus begitu order berstatus PAID/CANCELLED.
+- Halaman finish pembayaran memanggil `GET /api/payments/callback?order_id=…` di setiap polling.
+  Backend lalu mengecek status transaksi ke Midtrans (Status API) dan menerapkannya, jadi
+  pembayaran sandbox tetap terdeteksi walau webhook tidak bisa menjangkau localhost.
+  `transaction_status` dari URL redirect tidak lagi dikirim.
+- Metode pembayaran di detail order ditampilkan rapi ("Bank Transfer", bukan "bank_transfer").
+- Harga di cart, checkout, dan halaman finish kini mengikuti nominal yang ditagih Midtrans: harga
+  satuan dibulatkan ke rupiah penuh dulu, lalu dikali jumlah dan dijumlahkan
+  (`features/checkout/charge.ts`). Sebelumnya total bersen dari backend yang dibulatkan, sehingga
+  bisa selisih Rp 1 atau lebih dari tagihan.
 
 ### Removed
 
 - Payment simulator (`/membership/payment/simulator`) dan flag `VITE_USE_MOCK_MEMBERSHIP_PAYMENT`.
 
 ### Known limitations (backend)
+
+- **Callback pembayaran mengubah status tanpa verifikasi** (backend `ee058ca`): sudah diperbaiki
+  di working tree backend (belum di-commit). Callback kini mengecek ke Status API Midtrans, dan
+  handler webhook menolak notifikasi yang terlambat/berulang, mengecek nominal, membiarkan
+  `deny` tetap bisa dicoba ulang, dan "Pay again" membuka halaman Snap yang sama.
+- **Bayar order gagal untuk lebih dari satu item, atau jumlah item lebih dari 1**: backend
+  mengirim `gross_amount` = total bersen yang dibulatkan, sedangkan `item_details` memakai harga
+  satuan yang dibulatkan, sehingga Midtrans menolaknya. Sudah ada perbaikan di
+  `PaymentService.cs` (belum di-commit): harga satuan dibulatkan dulu, lalu `gross_amount` dan
+  `Amount` pembayaran dihitung dari jumlah baris item. Midtrans tidak menerima sen sama sekali
+  ("must not contain cent for currency IDR"), jadi mengirim 2 desimal bukan pilihan.
+- **Domain `*.r2.dev` diblokir DNS ISP** (resolve ke halaman blokir), jadi gambar produk tidak
+  tampil di jaringan tersebut. Lewat DNS-over-HTTPS file-nya tersaji normal. Untuk produksi,
+  pakai custom domain di bucket R2 (Cloudflare juga tidak menyarankan `r2.dev` untuk produksi).
 
 - Webhook order dan membership sudah disatukan di `/api/payments/midtrans/webhook` (backend PR #63);
   Payment Notification URL di dashboard Midtrans cukup diarahkan ke sana.

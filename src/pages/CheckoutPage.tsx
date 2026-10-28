@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { CircleCheckIcon, LockIcon, PlusIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCart } from '@/features/cart/CartContext'
 import { exceedsStock } from '@/features/cart/types'
 import { formatPrice } from '@/features/catalog/format'
+import { chargedSubtotal, chargedTotal } from '@/features/checkout/charge'
 import { pendingOrder } from '@/features/checkout/pendingOrder'
 import { checkoutService } from '@/features/checkout/service'
 import type { Order } from '@/features/checkout/types'
@@ -14,7 +16,6 @@ import { AddressForm } from '@/features/dashboard/components/AddressForm'
 import { dashboardService } from '@/features/dashboard/service'
 import type { Address, AddressPayload } from '@/features/dashboard/types'
 import { errorMessage } from '@/lib/errorMessage'
-import { openPaymentTab } from '@/services/paymentTab'
 import { cn } from 'cn'
 
 type Step = 'idle' | 'placing' | 'paying'
@@ -27,7 +28,6 @@ function formatAddress(address: Address) {
 
 export default function CheckoutPage() {
   const { cart, markCheckedOut } = useCart()
-  const navigate = useNavigate()
   const [addresses, setAddresses] = useState<Address[] | null>(null)
   const [addressError, setAddressError] = useState<string | null>(null)
   const [addressReload, setAddressReload] = useState(0)
@@ -76,11 +76,10 @@ export default function CheckoutPage() {
     }
   }
 
-  // Places the order once, then opens the payment in a new tab and waits for it on the finish
-  // page; a failed payment start can be retried without ordering again
+  // Places the order once, then sends the buyer to Midtrans, which returns to the finish page;
+  // a failed payment start can be retried without ordering again
   async function placeOrderAndPay() {
     if (!selectedId && !order) return
-    const tab = openPaymentTab()
     setError(null)
     let placed = order
     try {
@@ -94,13 +93,8 @@ export default function CheckoutPage() {
       setStep('paying')
       const payment = await checkoutService.startPayment(placed.id)
       if (!payment.redirectUrl) throw new Error("The payment page couldn't be opened. Please try again.")
-      if (!tab.open(payment.redirectUrl)) {
-        window.location.assign(payment.redirectUrl)
-        return
-      }
-      navigate(`/payment/finish?order_id=${placed.id}`)
+      window.location.assign(payment.redirectUrl)
     } catch (err) {
-      tab.close()
       setError(errorMessage(err))
       setStep('idle')
     }
@@ -109,18 +103,18 @@ export default function CheckoutPage() {
   if (!order && cart && (cart.items.length === 0 || cart.items.some(exceedsStock))) return <Navigate to="/cart" replace />
 
   const lines = order
-    ? order.items.map((item) => ({ id: item.id, name: item.productName, quantity: item.quantity, subtotal: item.subtotal }))
-    : (cart?.items ?? []).map((line) => ({ id: line.id, name: line.productName, quantity: line.quantity, subtotal: line.subtotal }))
-  const total = order ? order.totalAmount : (cart?.totalAmount ?? 0)
+    ? order.items.map((item) => ({ id: item.id, name: item.productName, quantity: item.quantity, subtotal: chargedSubtotal(item) }))
+    : (cart?.items ?? []).map((line) => ({ id: line.id, name: line.productName, quantity: line.quantity, subtotal: chargedSubtotal(line) }))
+  const total = chargedTotal(order ? order.items : (cart?.items ?? []))
 
   let actionLabel = order ? 'Try payment again' : 'Place order and pay'
   if (step === 'placing') actionLabel = 'Placing order…'
   else if (step === 'paying') actionLabel = 'Opening payment…'
 
   return (
-    <main className="mx-auto grid w-full max-w-5xl gap-8 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+    <main className="mx-auto grid w-full max-w-5xl gap-8 px-4 pt-8 pb-20 sm:px-6 lg:px-8 lg:pt-12">
       <header className="grid gap-1">
-        <h1 className="font-serif text-3xl font-medium tracking-tight">Checkout</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Checkout</h1>
         <p className="text-sm text-muted-foreground">Choose where to ship, then pay securely with Midtrans.</p>
       </header>
 
@@ -142,7 +136,7 @@ export default function CheckoutPage() {
 
           <section aria-labelledby="shipping-heading" className="grid gap-3">
             <div className="flex items-center justify-between gap-3">
-              <h2 id="shipping-heading" className="font-medium">Shipping address</h2>
+              <h2 id="shipping-heading" className="text-lg font-semibold tracking-tight">Shipping address</h2>
               {!order && addresses && addresses.length > 0 && !addingAddress && (
                 <Button variant="ghost" size="sm" onClick={() => setAddingAddress(true)}>
                   <PlusIcon data-icon="inline-start" aria-hidden /> New address
@@ -160,28 +154,27 @@ export default function CheckoutPage() {
             ) : !addresses ? (
               <Skeleton className="h-24 rounded-xl" />
             ) : order ? (
-              <p className="rounded-xl bg-card p-4 text-sm ring-1 ring-border">
+              <p className="rounded-xl p-4 text-sm ring-1 ring-border">
                 {formatAddress(addresses.find((address) => address.id === order.shippingAddressId) ?? addresses[0])}
               </p>
             ) : (
               <>
                 {addresses.length > 0 && (
-                  <div role="radiogroup" aria-labelledby="shipping-heading" className="grid gap-2">
+                  <RadioGroup
+                    aria-labelledby="shipping-heading"
+                    value={selectedId ?? ''}
+                    onValueChange={(value) => chooseAddress(String(value))}
+                    className="gap-2"
+                  >
                     {addresses.map((address) => (
                       <label
                         key={address.id}
                         className={cn(
-                          'flex cursor-pointer gap-3 rounded-xl bg-card p-4 ring-1 ring-border transition-shadow has-focus-visible:ring-2 has-focus-visible:ring-ring',
-                          selectedId === address.id && 'ring-2 ring-foreground',
+                          'flex cursor-pointer items-start gap-3 rounded-xl p-4 ring-1 ring-border transition-shadow hover:ring-foreground/30',
+                          selectedId === address.id && 'ring-2 ring-foreground hover:ring-foreground',
                         )}
                       >
-                        <input
-                          type="radio"
-                          name="shipping-address"
-                          className="mt-1 accent-foreground"
-                          checked={selectedId === address.id}
-                          onChange={() => chooseAddress(address.id)}
-                        />
+                        <RadioGroupItem value={address.id} className="mt-0.5" />
                         <span className="grid gap-0.5 text-sm">
                           <span className="font-medium">
                             {address.label || 'Address'}
@@ -191,7 +184,7 @@ export default function CheckoutPage() {
                         </span>
                       </label>
                     ))}
-                  </div>
+                  </RadioGroup>
                 )}
                 {(addingAddress || addresses.length === 0) && (
                   <Card>
@@ -210,8 +203,8 @@ export default function CheckoutPage() {
           </section>
         </div>
 
-        <aside aria-label="Order summary" className="grid gap-4 rounded-xl bg-card p-5 ring-1 ring-border lg:sticky lg:top-6">
-          <h2 className="font-medium">Order summary</h2>
+        <aside aria-label="Order summary" className="grid gap-4 rounded-xl bg-muted p-6 lg:sticky lg:top-24">
+          <h2 className="text-lg font-semibold tracking-tight">Order summary</h2>
           {!cart && !order ? (
             <Skeleton className="h-24 rounded-lg" />
           ) : (
@@ -227,20 +220,20 @@ export default function CheckoutPage() {
               ))}
             </ul>
           )}
-          <div className="flex justify-between gap-3 border-t pt-3 font-medium">
+          <div className="flex justify-between gap-3 border-t border-foreground/10 pt-3 text-base font-semibold">
             <span>Total</span>
             <span className="tabular-nums">{formatPrice(total)}</span>
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button
-            className="h-10"
+            className="h-11 rounded-full"
             disabled={step !== 'idle' || (!order && (!selectedId || !cart || addingAddress))}
             onClick={() => void placeOrderAndPay()}
           >
             <LockIcon data-icon="inline-start" aria-hidden /> {actionLabel}
           </Button>
           <p className="text-xs text-muted-foreground">
-            Placing the order reserves the stock. The Midtrans payment page opens in a new tab while this one waits for the payment.
+            Placing the order reserves the stock. You'll pay on Midtrans' secure page and come back here when you're done.
           </p>
           {!order && (
             <Link to="/cart" className="text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">

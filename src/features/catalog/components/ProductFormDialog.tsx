@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ImageQueue, ProductImageManager } from '@/features/catalog/components/ProductImages'
 import { productSchema, type ProductFormData } from '@/features/catalog/schemas'
 import { categoryOptions, type Category, type Product, type ProductPayload } from '@/features/catalog/types'
 import { zodResolver } from '@/lib/zodResolver'
@@ -39,12 +40,17 @@ interface Props {
   product: Product | null | undefined
   categories: Category[]
   busy: boolean
-  // The key is generated once per opened form, so a double submit or retry creates one product
-  onSubmit: (payload: ProductPayload, idempotencyKey: string) => Promise<boolean>
+  // Shown inside the dialog, which covers the page's error banner
+  error: string | null
+  // The key is generated once per opened form, so a double submit or retry creates one product.
+  // newImages are only set when creating: they're uploaded once the product exists.
+  onSubmit: (payload: ProductPayload, idempotencyKey: string, newImages: File[]) => Promise<boolean>
+  // An existing product's images changed (saved right away, independent of the form)
+  onImagesChange: () => void
   onClose: () => void
 }
 
-export function ProductFormDialog({ product, categories, busy, onSubmit, onClose }: Props) {
+export function ProductFormDialog({ product, categories, busy, error, onSubmit, onImagesChange, onClose }: Props) {
   return (
     <Dialog open={product !== undefined} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
@@ -56,15 +62,31 @@ export function ProductFormDialog({ product, categories, busy, onSubmit, onClose
         </DialogHeader>
         {/* Keyed so switching products remounts the form; reset() leaves Base UI selects stale */}
         {product !== undefined && (
-          <ProductForm key={product?.id ?? 'new'} product={product} categories={categories} busy={busy} onSubmit={onSubmit} />
+          <ProductForm
+            key={product?.id ?? 'new'}
+            product={product}
+            categories={categories}
+            busy={busy}
+            error={error}
+            onSubmit={onSubmit}
+            onImagesChange={onImagesChange}
+          />
         )}
       </DialogContent>
     </Dialog>
   )
 }
 
-function ProductForm({ product, categories, busy, onSubmit }: Pick<Props, 'categories' | 'busy' | 'onSubmit'> & { product: Product | null }) {
+function ProductForm({
+  product,
+  categories,
+  busy,
+  error,
+  onSubmit,
+  onImagesChange,
+}: Pick<Props, 'categories' | 'busy' | 'error' | 'onSubmit' | 'onImagesChange'> & { product: Product | null }) {
   const [idempotencyKey] = useState(() => crypto.randomUUID())
+  const [newImages, setNewImages] = useState<File[]>([])
   const {
     register,
     control,
@@ -91,6 +113,7 @@ function ProductForm({ product, categories, busy, onSubmit }: Pick<Props, 'categ
         attributesJson: product?.attributesJson ?? null,
       },
       idempotencyKey,
+      newImages,
     )
   }
 
@@ -151,6 +174,11 @@ function ProductForm({ product, categories, busy, onSubmit }: Pick<Props, 'categ
         />
         {errors.description && <p id="product-description-error" className="text-sm text-destructive">{errors.description.message}</p>}
       </div>
+      {product ? (
+        <ProductImageManager productId={product.id} initialImages={product.images} onChange={onImagesChange} />
+      ) : (
+        <ImageQueue files={newImages} onChange={setNewImages} />
+      )}
       {/* The backend only accepts isActive on update, and its listing hides inactive products */}
       {product && (
         <div className="grid gap-1">
@@ -163,6 +191,7 @@ function ProductForm({ product, categories, busy, onSubmit }: Pick<Props, 'categ
           </p>
         </div>
       )}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : product ? 'Save changes' : 'Add product'}</Button>

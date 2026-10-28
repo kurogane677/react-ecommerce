@@ -16,11 +16,15 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCart } from '@/features/cart/CartContext'
 import { CartLine } from '@/features/cart/components/CartLine'
+import { useProductThumbnails } from '@/features/cart/thumbnails'
 import { exceedsStock } from '@/features/cart/types'
 import { formatPrice } from '@/features/catalog/format'
+import { chargedTotal } from '@/features/checkout/charge'
+import { cn } from 'cn'
 
 export default function CartPage() {
   const { cart, error, reload, clear } = useCart()
+  const thumbnails = useProductThumbnails(cart?.items.map((line) => line.productId) ?? [])
   const navigate = useNavigate()
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearError, setClearError] = useState<string | null>(null)
@@ -59,12 +63,12 @@ export default function CartPage() {
 
   if (cart.items.length === 0) {
     return (
-      <main className="mx-auto grid w-full max-w-5xl px-4 py-16 sm:px-6 lg:px-8">
+      <main className="mx-auto grid w-full max-w-5xl px-4 py-24 sm:px-6 lg:px-8">
         <div className="grid justify-items-center gap-3 text-center">
           <ShoppingBagIcon className="size-10 text-muted-foreground" strokeWidth={1.25} aria-hidden />
-          <h1 className="font-serif text-2xl font-medium tracking-tight">Your cart is empty</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Your cart is empty</h1>
           <p className="max-w-sm text-sm text-muted-foreground">Browse the collection and add something you like.</p>
-          <Link to="/catalog" className={buttonVariants({ className: 'mt-2 h-9 px-4' })}>Browse the catalog</Link>
+          <Link to="/catalog" className={cn(buttonVariants({ className: 'mt-2 h-10 rounded-full px-5' }))}>Browse the catalog</Link>
         </div>
       </main>
     )
@@ -73,10 +77,10 @@ export default function CartPage() {
   const blocked = cart.items.some(exceedsStock)
 
   return (
-    <main className="mx-auto grid w-full max-w-5xl gap-8 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+    <main className="mx-auto grid w-full max-w-5xl gap-8 px-4 pt-8 pb-20 sm:px-6 lg:px-8 lg:pt-12">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid gap-1">
-          <h1 className="font-serif text-3xl font-medium tracking-tight">Cart</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Cart</h1>
           <p className="text-sm text-muted-foreground">
             {cart.totalQuantity} {cart.totalQuantity === 1 ? 'item' : 'items'}
           </p>
@@ -89,23 +93,23 @@ export default function CartPage() {
       <div className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]">
         <section aria-label="Items">
           <ul className="divide-y border-y">
-            {cart.items.map((line) => <CartLine key={line.id} line={line} />)}
+            {cart.items.map((line) => <CartLine key={line.id} line={line} imageUrl={thumbnails[line.productId]} />)}
           </ul>
         </section>
 
-        <aside aria-label="Order summary" className="grid gap-4 rounded-xl bg-card p-5 ring-1 ring-border lg:sticky lg:top-6">
-          <h2 className="font-medium">Order summary</h2>
+        <aside aria-label="Order summary" className="grid gap-4 rounded-xl bg-muted p-6 lg:sticky lg:top-24">
+          <h2 className="text-lg font-semibold tracking-tight">Order summary</h2>
           <dl className="grid gap-2 text-sm">
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Subtotal</dt>
-              <dd className="tabular-nums">{formatPrice(cart.totalAmount)}</dd>
+              <dd className="tabular-nums">{formatPrice(chargedTotal(cart.items))}</dd>
             </div>
-            <div className="flex justify-between gap-3 border-t pt-3 text-base font-medium">
+            <div className="flex justify-between gap-3 border-t border-foreground/10 pt-3 text-base font-semibold">
               <dt>Total</dt>
-              <dd className="tabular-nums">{formatPrice(cart.totalAmount)}</dd>
+              <dd className="tabular-nums">{formatPrice(chargedTotal(cart.items))}</dd>
             </div>
           </dl>
-          <Button className="h-10" disabled={blocked} onClick={() => navigate('/checkout')}>Checkout</Button>
+          <Button className="h-11 rounded-full" disabled={blocked} onClick={() => navigate('/checkout')}>Checkout</Button>
           {blocked && <p className="text-xs text-destructive">Fix the highlighted items to continue.</p>}
           <Link to="/catalog" className="text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
             Continue shopping

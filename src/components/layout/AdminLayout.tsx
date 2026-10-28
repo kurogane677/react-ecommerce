@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
-import { LogOutIcon, MenuIcon, PackageIcon, ShieldCheckIcon, StoreIcon, UserRoundIcon, XIcon, type LucideIcon } from 'lucide-react'
+import { ChartColumnIcon, FolderTreeIcon, LogOutIcon, MenuIcon, PackageIcon, ReceiptTextIcon, ShieldCheckIcon, ShoppingBagIcon, StoreIcon, UserRoundIcon, XIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/AuthContext'
 import type { Role } from '@/features/auth/jwt'
@@ -8,8 +8,12 @@ import { cn } from 'cn'
 
 const navItems: { to: string; label: string; icon: LucideIcon; roles?: Role[] }[] = [
   { to: '/admin/catalog', label: 'Catalog', icon: PackageIcon, roles: ['SELLER', 'ADMIN'] },
+  { to: '/admin/categories', label: 'Categories', icon: FolderTreeIcon, roles: ['ADMIN'] },
+  { to: '/admin/orders', label: 'Orders', icon: ReceiptTextIcon, roles: ['ADMIN'] },
+  { to: '/admin/reports', label: 'Reports', icon: ChartColumnIcon, roles: ['ADMIN'] },
   { to: '/admin/roles', label: 'Roles', icon: ShieldCheckIcon, roles: ['ADMIN'] },
   { to: '/', label: 'Account', icon: UserRoundIcon },
+  { to: '/orders', label: 'My orders', icon: ShoppingBagIcon },
   { to: '/catalog', label: 'View storefront', icon: StoreIcon },
 ]
 

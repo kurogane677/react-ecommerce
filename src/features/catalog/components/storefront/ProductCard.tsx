@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
 import { PackageIcon } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { AddToCartButton } from '@/features/cart/components/AddToCartButton'
 import { formatPrice } from '@/features/catalog/format'
 import { stockLevel, textAttributes, type Product } from '@/features/catalog/types'
@@ -10,7 +11,7 @@ function ProductImage({ product }: { product: Product }) {
     return <img src={product.imageUrl} alt={product.name} loading="lazy" className="size-full object-cover" />
   }
   return (
-    <div className="grid size-full place-items-center bg-muted" aria-hidden>
+    <div className="grid size-full place-items-center" aria-hidden>
       <PackageIcon className="size-12 text-foreground/15" strokeWidth={1.25} />
     </div>
   )
@@ -22,34 +23,29 @@ export function ProductCard({ product, categoryName }: { product: Product; categ
   const attributes = textAttributes(product)
 
   return (
-    <article className="group grid content-start gap-3">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-lg">
-        <div className={cn('size-full transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none', soldOut && 'opacity-60')}>
+    <Card className="group gap-0 py-0 shadow-none transition-shadow hover:shadow-md hover:ring-foreground/15 motion-reduce:transition-none">
+      <div className="relative aspect-[4/5] overflow-hidden bg-muted">
+        <div className={cn('size-full transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transition-none', soldOut && 'opacity-50 grayscale')}>
           <ProductImage product={product} />
         </div>
-        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-          {soldOut && <Tag className="bg-white text-destructive">Sold out</Tag>}
-          {level === 'low-stock' && <Tag className="bg-white text-warning">Only {product.stock} left</Tag>}
-        </div>
+        {soldOut && <Badge className="absolute top-3 left-3">Sold out</Badge>}
+        {level === 'low-stock' && (
+          <Badge variant="outline" className="absolute top-3 left-3 bg-background">Only {product.stock} left</Badge>
+        )}
       </div>
-      <div className="grid gap-1">
-        <p className="text-xs font-medium tracking-[0.08em] text-muted-foreground uppercase">{categoryName}</p>
-        <h3 className="leading-snug font-medium text-foreground">{product.name}</h3>
-        {product.description && <p className="line-clamp-2 text-sm text-muted-foreground">{product.description}</p>}
+      <CardContent className="grid flex-1 content-start gap-1 pt-4 pb-3">
+        <p className="text-[0.7rem] font-medium tracking-[0.12em] text-muted-foreground uppercase">{categoryName}</p>
+        <h3 className="leading-snug font-medium text-pretty">{product.name}</h3>
         {attributes.length > 0 && (
           <p className="text-xs text-muted-foreground capitalize">{attributes.map((attribute) => attribute.value).join(' · ')}</p>
         )}
-        <p className={cn('pt-1 text-sm font-medium tabular-nums', soldOut && 'text-muted-foreground line-through')}>
+        <p className={cn('pt-1.5 text-base font-semibold tabular-nums', soldOut && 'text-muted-foreground line-through')}>
           {formatPrice(product.price)}
         </p>
-      </div>
-      <AddToCartButton product={product} />
-    </article>
-  )
-}
-
-function Tag({ className, children }: { className: string; children: ReactNode }) {
-  return (
-    <span className={cn('rounded-full px-2.5 py-1 text-[0.7rem] font-medium shadow-xs', className)}>{children}</span>
+      </CardContent>
+      <CardFooter className="border-t-0 bg-transparent px-4 pt-0 pb-2">
+        <div className="w-full"><AddToCartButton product={product} /></div>
+      </CardFooter>
+    </Card>
   )
 }

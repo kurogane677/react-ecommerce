@@ -1,5 +1,5 @@
 // Mirrors docs/specs/user-rbac.md; a user may hold several roles
-export const ROLES = ['CUSTOMER', 'SELLER', 'ADMIN'] as const
+export const ROLES = import.meta.env.VITE_ROLES.split(',') || '' as const
 export type Role = (typeof ROLES)[number]
 
 export interface SessionUser {

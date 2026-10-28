@@ -1,5 +1,6 @@
-// Mirrors CheckoutOrderResponse (Ecommerce.Application/Checkout/CheckoutDtos.cs)
-export type OrderStatus = 'PENDING' | 'PAID' | 'CANCELLED'
+// Mirrors CheckoutOrderResponse (Ecommerce.Application/Checkout/CheckoutDtos.cs). The status is
+// the backend's STATUS enum; checkout and payments only use PENDING, PAID and CANCELLED so far.
+export type OrderStatus = 'PENDING' | 'PAID' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED' | 'RETURNED' | 'REFUNDED'
 
 export interface OrderItem {
   id: string

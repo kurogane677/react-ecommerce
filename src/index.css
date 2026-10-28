@@ -89,6 +89,29 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Storefront: monochrome and white-first. StorefrontLayout puts this class on <body>, so dialogs,
+   sheets and menus (portalled outside the layout) pick it up too. Muted text stays >= 4.5:1 on
+   both white and the muted surface. */
+.theme-storefront {
+  --background: #FFFFFF;
+  --foreground: #0A0A0A;
+  --card: #FFFFFF;
+  --card-foreground: #0A0A0A;
+  --popover: #FFFFFF;
+  --popover-foreground: #0A0A0A;
+  --primary: #0A0A0A;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F4F4F4;
+  --secondary-foreground: #0A0A0A;
+  --muted: #F4F4F4;
+  --muted-foreground: #666666;
+  --accent: #F4F4F4;
+  --accent-foreground: #0A0A0A;
+  --border: #E6E6E6;
+  --input: #DCDCDC;
+  --ring: #0A0A0A;
+}
+
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
