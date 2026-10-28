@@ -3,7 +3,7 @@ name: deploy to staging
 on:
   push:
     tags: 
-      - 'v-*'
+      - 'v*'
 
 jobs:
   build:
