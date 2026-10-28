@@ -70,6 +70,6 @@ jobs:
             set -e
             cd ${{ vars.DEPLOYMENT_PATH }}
             export APP_IMAGE='${{ needs.build.outputs.app-image }}'
-            docker compose pull -f docker-compose.staging.yml pull web
-            docker compose -f docker-compose.staging.yml up -d --no-build web
+            docker compose pull web
+            docker compose up -d --no-build web
             docker image prune -f
