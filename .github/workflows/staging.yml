@@ -45,7 +45,7 @@ jobs:
             ${{ steps.setup_image_name.outputs.app }}
             ${{ steps.setup_image_name.outputs.app_staging }}
           secrets: |
-            vite_env=${{ secrets.VITE_ENV }}
+            "vite_env=${{ secrets.VITE_ENV }}"
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
 
