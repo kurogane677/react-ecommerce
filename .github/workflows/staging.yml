@@ -12,6 +12,8 @@ jobs:
     steps:
       - name: checkout
         uses: action/checkout@v6
+
+      - name: test
         run: echo "Hello!"
 
       - name: deploy worker
