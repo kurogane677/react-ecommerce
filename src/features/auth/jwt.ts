@@ -1,13 +1,13 @@
-// Mirrors docs/specs/user-rbac.md; a user may hold several roles
-export const ROLES = import.meta.env.VITE_ROLES.split(',') || '' as const
-export type Role = (typeof ROLES)[number]
+// Roles the UI gates on (docs/specs/user-rbac.md); the backend enforces RBAC on every request
+export type Role = 'CUSTOMER' | 'SELLER' | 'ADMIN'
 
 export interface SessionUser {
   id: string
   username: string
   email: string
   fullName: string
-  roles: Role[]
+  // Taken as-is from the token; a user may hold several roles
+  roles: string[]
 }
 
 // ASP.NET writes ClaimTypes.Role under its full URI; a single role is a string, several are an array
@@ -34,9 +34,7 @@ export function decodeAccessToken(token: string): SessionUser | null {
     const claims = decodeSegment(token.split('.')[1] ?? '')
     if (!claims.sub) return null
     const rawRoles = claims[ROLE_CLAIM] ?? claims.role ?? []
-    const roles = (Array.isArray(rawRoles) ? rawRoles : [rawRoles])
-      .map((role) => role.toUpperCase())
-      .filter((role): role is Role => (ROLES as readonly string[]).includes(role))
+    const roles = (Array.isArray(rawRoles) ? rawRoles : [rawRoles]).map((role) => role.toUpperCase())
     return {
       id: claims.sub,
       username: claims.unique_name ?? '',

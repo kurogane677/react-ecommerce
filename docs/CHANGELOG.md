@@ -96,6 +96,21 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ### Changed
 
+- Role user diambil apa adanya dari claim JWT (`features/auth/jwt.ts`), tanpa daftar role dari env;
+  `VITE_ROLES` dihapus. Role hanya dipakai UI untuk guard dan menu, sedangkan pengecekan akses
+  tetap dilakukan RBAC di backend.
+- Semua halaman di-lazy-load (`React.lazy` di `App.tsx`), sehingga tiap halaman punya chunk
+  sendiri dan bundle utama turun dari ±547 kB ke ±364 kB (warning chunk > 500 kB hilang). Chunk
+  halaman admin baru diunduh setelah `RequireRole` mengizinkan. Selama chunk dimuat,
+  `AdminLayout` dan `StorefrontLayout` menampilkan skeleton (`PageSkeleton`), dengan header dan
+  sidebar tetap tampil.
+- Bila file halaman gagal dimuat (biasanya tab lama setelah deploy baru), halaman otomatis
+  di-reload sekali lewat event `vite:preloadError` (`main.tsx`). Bila masih gagal dalam 10 detik,
+  tidak di-reload lagi supaya tidak berulang terus.
+- Error boundary per halaman (`components/layout/PageErrorBoundary.tsx`): bila sebuah halaman
+  error saat render atau file-nya gagal dimuat, tampil pesan "This page couldn't load" dengan
+  tombol Reload, sementara header dan sidebar tetap bisa dipakai. Error hilang begitu pindah
+  halaman.
 - Halaman login kini mengembalikan pengguna ke URL lengkap beserta query-nya (misalnya
   `/payment/finish?order_id=…`).
 

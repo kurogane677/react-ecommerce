@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { ChartColumnIcon, FolderTreeIcon, LogOutIcon, MenuIcon, PackageIcon, ReceiptTextIcon, ShieldCheckIcon, ShoppingBagIcon, StoreIcon, UserRoundIcon, XIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { PageErrorBoundary } from './PageErrorBoundary'
+import { PageSkeleton } from './PageSkeleton'
 import { useAuth } from '@/features/auth/AuthContext'
 import type { Role } from '@/features/auth/jwt'
 import { cn } from 'cn'
@@ -108,7 +110,11 @@ export function AdminLayout() {
       )}
 
       <div className="min-w-0">
-        <Outlet />
+        <PageErrorBoundary>
+          <Suspense fallback={<PageSkeleton />}>
+            <Outlet />
+          </Suspense>
+        </PageErrorBoundary>
       </div>
     </div>
   )
