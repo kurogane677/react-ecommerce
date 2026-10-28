@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router'
 import { LogOutIcon, MenuIcon, ShoppingBagIcon, UserRoundIcon } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -16,6 +16,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { useAuth } from '@/features/auth/AuthContext'
 import { useCart } from '@/features/cart/CartContext'
 import { cn } from 'cn'
+import { PageErrorBoundary } from './PageErrorBoundary'
+import { PageSkeleton } from './PageSkeleton'
 
 function Wordmark({ className }: { className?: string }) {
   return (
@@ -164,7 +166,11 @@ export function StorefrontLayout() {
         </div>
       </header>
       <div className="flex-1">
-        <Outlet />
+        <PageErrorBoundary>
+          <Suspense fallback={<PageSkeleton className="mx-auto w-full max-w-7xl space-y-4 px-4 py-8 sm:px-6 lg:px-8" />}>
+            <Outlet />
+          </Suspense>
+        </PageErrorBoundary>
       </div>
       <footer className="border-t">
         <div className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-12 sm:grid-cols-[1fr_auto] sm:px-6 lg:px-8">
