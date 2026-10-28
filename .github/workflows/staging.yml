@@ -18,7 +18,9 @@ jobs:
     steps:
       - name: checkout latest sc git action
         uses: actions/checkout@v6
-        id: ${{ IMAGE_NAME }}
+      
+      - name: setup image name
+        id: ${{ vars.IMAGE_NAME }}
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "api=$repo/api:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
