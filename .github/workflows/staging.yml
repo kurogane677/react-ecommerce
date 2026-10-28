@@ -6,16 +6,16 @@ on:
 
 jobs:
   deploy:
-  runs-on: ubuntu-latest
-  environment: testing
-  timeout-minutes: 1
-  steps:
-    - name: checkout
-      uses: action/checkout@v6
-      run: echo "Hello!"
+    runs-on: ubuntu-latest
+    environment: testing
+    timeout-minutes: 1
+    steps:
+      - name: checkout
+        uses: action/checkout@v6
+        run: echo "Hello!"
 
-    - name: deploy worker
-      uses: cloudflare/wrangler-action@v4
-      with:
-        apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: deploy worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
