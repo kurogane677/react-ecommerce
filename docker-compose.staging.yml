@@ -1,0 +1,9 @@
+services:
+  web:
+    image: ${APP_IMAGE:?APP_IMAGE is required}
+    container_name: react-commerce-app
+    ports:
+      - "${VITE_APP_PORT:-3000}:3000"
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

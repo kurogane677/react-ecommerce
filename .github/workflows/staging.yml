@@ -1,0 +1,76 @@
+name: deploy to staging
+
+on:
+  push:
+    tag:
+      - 'v-*'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment: testing
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      app-image: ${{ steps.setup_image_name.outputs.app }}
+    steps:
+      - name: checkout latest sc git action
+        uses: actions/checkout@v6
+      
+      - name: setup image name
+        id: setup_image_name
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "app=$repo/app:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "app_staging=$repo/app:staging" >> "$GITHUB_OUTPUT"
+
+      - name: setup docker build
+        uses: docker/setup-buildx-action@v4
+      
+      - name: login to github container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          push: true
+          tags: |
+            ${{ steps.setup_image_name.outputs.app }}
+            ${{ steps.setup_image_name.outputs.app_staging }}
+          secrets: |
+            vite_env=${{ secrets.VITE_ENV }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: testing
+    timeout-minutes: 10
+    steps:
+      - name: deploy to VPS through Cloudflare Tunnel
+        uses: and-fm/cloudflared-ssh-action@v3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT }}
+          username: ${{ secrets.SSH_USERNAME }}
+          private_key_filename: ${{ secrets.SSH_KEY_FILENAME }}
+          private_key_value: ${{ secrets.SSH_KEY }}
+          service_token_id: ${{ secrets.CLOUDFLARE_SERVICE_TOKEN_ID }}
+          service_token_secret: ${{ secrets.CLOUDFLARE_SERVICE_TOKEN_SECRET }}
+          commands: |
+            set -e
+            whoami
+            cd ${{ vars.DEPLOYMENT_PATH }}
+            export APP_IMAGE='${{ needs.build.outputs.app-image }}'
+            docker compose pull web
+            docker compose up -d --no-build web
+            docker image prune -f
