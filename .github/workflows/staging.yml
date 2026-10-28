@@ -13,8 +13,7 @@ jobs:
       contents: read
       packages: write
     outputs:
-      api-image: ${{ steps.setup_image_name.outputs.api }}
-      migrator-image: ${{ steps.setup_image_name.outputs.migrator }}
+      app-image: ${{ steps.setup_image_name.outputs.app }}
     steps:
       - name: checkout latest sc git action
         uses: actions/checkout@v6
@@ -23,10 +22,8 @@ jobs:
         id: setup_image_name
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "api=$repo/api:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-          echo "migrator=$repo/migrator:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-          echo "api_staging=$repo/api:staging" >> "$GITHUB_OUTPUT"
-          echo "migrator_staging=$repo/migrator:staging" >> "$GITHUB_OUTPUT"
+          echo "app=$repo/app:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "app_staging=$repo/app:staging" >> "$GITHUB_OUTPUT"
 
       - name: setup docker build
         uses: docker/setup-buildx-action@v4
@@ -42,11 +39,13 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          target: build
+          target: runtime
           push: true
           tags: |
-            ${{ steps.setup_image_name.outputs.api }}
-            ${{ steps.setup_image_name.outputs.api_staging }}
+            ${{ steps.setup_image_name.outputs.app }}
+            ${{ steps.setup_image_name.outputs.app_staging }}
+          secrets: |
+            vite_env=${{ secrets.VITE_ENV }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
 
@@ -57,11 +56,19 @@ jobs:
     environment: testing
     timeout-minutes: 10
     steps:
-      - name: checkout
-        uses: actions/checkout@v6
-
-      - name: deploy worker
-        uses: cloudflare/wrangler-action@v4
+      - name: deploy to VPS through Cloudflare Tunnel
+        uses: and-fm/cloudflared-ssh-action@v3
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT }}
+          username: ${{ secrets.SSH_USERNAME }}
+          private_key_filename: ${{ secrets.SSH_KEY_FILENAME }}
+          private_key_value: ${{ secrets.SSH_KEY }}
+          service_token_id: ${{ secrets.CLOUDFLARE_SERVICE_TOKEN_ID }}
+          service_token_secret: ${{ secrets.CLOUDFLARE_SERVICE_TOKEN_SECRET }}
+          commands: |
+            set -e
+            cd ${{ vars.DEPLOYMENT_PATH }}
+            export APP_IMAGE='${{ needs.build.outputs.app-image }}'
+            docker compose -f docker-compose.staging.yml up -d --no-build
+            docker image prune -f
