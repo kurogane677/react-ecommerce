@@ -42,25 +42,13 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          target: final
+          target: build
           push: true
           tags: |
             ${{ steps.setup_image_name.outputs.api }}
             ${{ steps.setup_image_name.outputs.api_staging }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
-
-      - name: Build and push migrator
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: migrator
-          push: true
-          tags: |
-            ${{ steps.setup_image_name.outputs.migrator }}
-            ${{ steps.setup_image_name.outputs.migrator_staging }}
-          cache-from: type=gha,scope=migrator
-          cache-to: type=gha,scope=migrator,mode=max
 
 
   deploy:
