@@ -68,6 +68,7 @@ jobs:
           service_token_secret: ${{ secrets.CLOUDFLARE_SERVICE_TOKEN_SECRET }}
           commands: |
             set -e
+            whoami
             cd ${{ vars.DEPLOYMENT_PATH }}
             export APP_IMAGE='${{ needs.build.outputs.app-image }}'
             docker compose pull web
