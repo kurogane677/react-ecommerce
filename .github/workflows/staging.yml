@@ -13,14 +13,14 @@ jobs:
       contents: read
       packages: write
     outputs:
-      api-image: ${{ steps.names.outputs.api }}
-      migrator-image: ${{ steps.names.outputs.migrator }}
+      api-image: ${{ steps.setup_image_name.outputs.api }}
+      migrator-image: ${{ steps.setup_image_name.outputs.migrator }}
     steps:
       - name: checkout latest sc git action
         uses: actions/checkout@v6
       
       - name: setup image name
-        id: ${{ IMAGE_NAME }}
+        id: setup_image_name
         run: |
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "api=$repo/api:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
@@ -45,8 +45,8 @@ jobs:
           target: final
           push: true
           tags: |
-            ${{ steps.names.outputs.api }}
-            ${{ steps.names.outputs.api_staging }}
+            ${{ steps.setup_image_name.outputs.api }}
+            ${{ steps.setup_image_name.outputs.api_staging }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
 
@@ -57,8 +57,8 @@ jobs:
           target: migrator
           push: true
           tags: |
-            ${{ steps.names.outputs.migrator }}
-            ${{ steps.names.outputs.migrator_staging }}
+            ${{ steps.setup_image_name.outputs.migrator }}
+            ${{ steps.setup_image_name.outputs.migrator_staging }}
           cache-from: type=gha,scope=migrator
           cache-to: type=gha,scope=migrator,mode=max
 
