@@ -40,6 +40,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/).
 
 ### Added
 
+- **Halaman detail produk** (`/products/:id`, publik) dari `GET /api/products/{id}`:
+  - galeri gambar (mulai dari gambar utama, tombol sebelumnya/berikutnya, thumbnail, placeholder
+    bila gambar gagal dimuat);
+  - nama, harga, status stok, pilih jumlah (dibatasi stok dikurangi isi cart) dan "Add to cart"
+    dengan total harga; tamu diarahkan ke login lalu kembali ke halaman ini;
+  - deskripsi, tabel detail (SKU, kategori, dan semua atribut, mis. `weightKg` → "Weight (kg)");
+  - "More from this category": maksimal 4 produk aktif lain di kategori yang sama;
+  - produk nonaktif tetap bisa dibuka (endpoint detail mengembalikannya) tapi tidak bisa dibeli;
+    id tidak dikenal menampilkan "Product not found".
+  - Nama dan gambar di kartu produk katalog kini membuka halaman ini.
 - **Kelola kategori** (`/admin/categories`, khusus ADMIN): daftar kategori bertingkat, tambah,
   ubah nama/induk, dan hapus lewat `POST/PUT/DELETE /api/categories`.
   - Kategori tidak bisa dipindah ke bawah dirinya sendiri atau subkategorinya.

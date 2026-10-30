@@ -19,6 +19,7 @@ const LoginPage = lazy(() => import('@/pages/LoginPage'))
 const OrderDetailPage = lazy(() => import('@/pages/OrderDetailPage'))
 const OrdersPage = lazy(() => import('@/pages/OrdersPage'))
 const PaymentFinishPage = lazy(() => import('@/pages/PaymentFinishPage'))
+const ProductDetailPage = lazy(() => import('@/pages/ProductDetailPage'))
 const RegisterPage = lazy(() => import('@/pages/RegisterPage'))
 
 function App() {
@@ -49,6 +50,7 @@ function App() {
           </Route>
           <Route element={<StorefrontLayout />}>
             <Route path="/catalog" element={<CatalogPage />} />
+            <Route path="/products/:id" element={<ProductDetailPage />} />
             <Route element={<RequireAuth />}>
               <Route path="/cart" element={<CartPage />} />
               <Route path="/checkout" element={<CheckoutPage />} />

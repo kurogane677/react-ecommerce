@@ -42,6 +42,39 @@ export function useProducts(query: ProductQuery, reloadKey = 0) {
   }
 }
 
+interface LoadedProduct {
+  key: string
+  // null: the product doesn't exist
+  product: Product | null
+  error: string | null
+}
+
+// One product by id; `retry` refetches after an error
+export function useProduct(id: string) {
+  const [reloadKey, setReloadKey] = useState(0)
+  const key = `${id}:${reloadKey}`
+  const [loaded, setLoaded] = useState<LoadedProduct | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    catalogService
+      .getProduct(id)
+      .then((product) => !cancelled && setLoaded({ key, product, error: null }))
+      .catch((err) => !cancelled && setLoaded({ key, product: null, error: errorMessage(err) }))
+    return () => {
+      cancelled = true
+    }
+  }, [id, key])
+
+  const settled = loaded?.key === key
+  return {
+    product: settled ? loaded.product : null,
+    loading: !settled,
+    error: settled ? loaded.error : null,
+    retry: () => setReloadKey((current) => current + 1),
+  }
+}
+
 export function useCategories() {
   const [categories, setCategories] = useState<Category[] | null>(null)
   const [error, setError] = useState<string | null>(null)

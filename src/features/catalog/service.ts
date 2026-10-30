@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { api, MOCK_API_ENABLED, unwrap, type ApiResponse } from '@/services/api'
 import {
   sortImages,
@@ -29,6 +30,15 @@ export const catalogService = {
   async getProducts(query: ProductQuery): Promise<Page<Product>> {
     const { data } = await api.get<ApiResponse<ProductResponse[]> & { pagination: Pagination }>('/products', { params: toParams(query) })
     return { items: data.data.map(toProduct), pagination: data.pagination }
+  },
+  // Anonymous. Unlike the list, this also returns inactive products; null when the id is unknown.
+  async getProduct(id: string): Promise<Product | null> {
+    try {
+      return toProduct(unwrap<ProductResponse>(await api.get(`/products/${id}`)))
+    } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 404) return null
+      throw error
+    }
   },
   async getCategories(): Promise<Category[]> {
     return unwrap<Category[]>(await api.get('/categories'))
